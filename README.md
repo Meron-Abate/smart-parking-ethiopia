@@ -12,8 +12,9 @@ Architecture, ER diagram, lifecycle and payment diagrams, assumptions: [docs/ARC
 | 1 Foundation (scaffold, schema, auth, RBAC, layouts, Docker) | **done** (see limitations below) |
 | 2 Facility management (operator sign-up, facilities, inventory, pricing, hours, policies, admin review) | **done** |
 | 3 Destination discovery (autocomplete, radius search, availability, map) | **done** (see Phase 3 notes) |
-| 4 Reservations (holds, no-double-booking, cancel, extend, expiry/no-show sweep, vehicles) | **done** (payment is simulated in dev only; see Phase 4 notes) |
-| 5–9 | not started |
+| 4 Reservations (holds, no-double-booking, cancel, extend, expiry/no-show sweep, vehicles) | **done** |
+| 5 Payments (provider abstraction, mock provider, webhooks, reconciliation, refunds, ledger) | **done** (mock provider only; no real provider integrated yet, see Phase 5 notes) |
+| 6–9 | not started |
 
 Driver pages for active parking, payments and notifications are placeholders until their phase. Unbuilt sidebar items are deliberately not links.
 
@@ -27,9 +28,14 @@ npm run db:deploy               # apply migrations
 npm run db:seed                 # dev-only fake data (+ landmark reference data)
 npm run job:sweep               # release expired holds / mark no-shows (schedule every minute in production)
 npm run db:seed:demo            # dev-only: 16 demo facilities around Addis landmarks (see Phase 3 notes)
-npm run dev                     # http://localhost:3000
+npm run dev                     # http://localhost:3000 (Turbopack; `npm run dev:webpack` for the old bundler)
 npm test                        # unit + integration (integration needs the DB)
 ```
+
+**Speed.** `next dev` compiles each page on its first visit and adds roughly 0.5 s to every request; that is
+development overhead, not the app. Measured on the same machine: place search ~0.6 s and parking discovery ~0.8 s in
+`npm run dev`, but 20–100 ms after `npm run build && npm run start`. Use a production build for demos.
+Don't run `next build` while the dev server is running: both write to `.next`.
 
 Seed accounts (password `Passw0rd!dev`): `admin@parking.test` (super admin),
 `owner@bole-atlas-parking.test` (facility admin), `attendant@bole-atlas-parking.test`, `driver@parking.test`.
@@ -87,7 +93,19 @@ Seed facilities use approximate coordinates and are marked "(demo)".
 * **Price and deposit are computed on the server** from the facility's pricing rule and are snapshotted (with the cancellation and reservation policy) on the reservation; input cannot carry price, status or owner fields. Extensions are priced from the snapshot.
 * **Lifecycle** lives in `src/modules/reservations/transitions.ts` (confirm / expire / cancel / noShow). A reservation can be extended while confirmed/active: the extra time is held immediately and reverted by the sweeper if the extension is not paid in time.
 * **Expiry and no-shows** are done by `sweep()` (`npm run job:sweep`): unpaid holds -> EXPIRED, unpaid extensions reverted, confirmed bookings not arrived within the grace period -> NO_SHOW. It also runs lazily before reservation reads/writes, and availability ignores expired holds even before the sweep. **There is no Redis/BullMQ worker yet** (no Redis in this stack): in production schedule `npm run job:sweep` every minute (or add a queue in Phase 9). Deposit forfeiture on no-show is recorded as policy only; money moves in Phase 5.
-* **Payment is not implemented.** The "Pay deposit" button is disabled and says so. In `next dev` (NODE_ENV != production) a clearly labelled **Simulate payment** button/endpoint flips the status to CONFIRMED so the rest of the flow can be tried; it moves no money and returns 404 in production builds. Phase 5 replaces it with the payment abstraction + mock provider.
-* Cancellation returns `refundDueCents` and audits it; nothing is refunded until Phase 5.
+* Payment and refunds: see Phase 5 (the Phase 4 "Simulate payment" endpoint is gone).
+* **Concurrency.** Every read-then-change of a reservation (confirm, cancel, extend, confirm extension, payment settlement) first row-locks the reservation (`lockReservation`, `SELECT … FOR UPDATE`), so simultaneous requests are applied one after another and the second sees the first's result. Tests fire concurrent cancels and assert exactly one succeeds and one refund exists.
 * Limits: 3 unpaid holds per driver; a vehicle cannot hold two overlapping reservations; 10 vehicles per driver.
 * Not in Phase 4: choosing a specific numbered space in the UI (the API accepts `spaceId`; the UI auto-assigns), attendant check-in/QR (Phase 6), notifications (Phase 8).
+
+## Phase 5 notes: payments
+
+* Driver flow: hold → **Pay deposit** on `/bookings/:id` → provider checkout (for the mock: `/pay/mock/:reference`, clearly labelled, two buttons: pay / decline) → the provider calls our webhook → we **verify with the provider server-to-server** → reservation `CONFIRMED`. The browser's return to our site is never treated as proof of payment. Extensions are paid the same way (`purpose: "EXTENSION"`).
+* API: `POST /api/reservations/:id/pay` (`{ purpose }`, optional `Idempotency-Key` header; the amount is always computed on the server), `GET /api/reservations/:id/payments` (payments + refunds), `POST /api/webhooks/payments/:provider` (public, signature-checked, rate-limited), `POST /api/mock-provider/:reference/complete` (mock only).
+* **Provider seam** (`src/modules/payments/provider.ts`): `createCheckout`, `parseWebhook`, `verifyPayment`, `refund`. Nothing outside a provider implementation knows a provider's field names. Selected with `PAYMENT_PROVIDER` (default `mock`); register new providers in `registry.ts`.
+* **Mock provider** (`mock-provider.ts`): HMAC-signed webhooks, charges recorded in `PlatformSetting`. Allowed when `NODE_ENV != production`, or in production only with `ALLOW_MOCK_PAYMENTS=true` (for staging). Its `isLive` is false; it must never be shown to users as a real payment method.
+* **Money integrity**: every settled payment and refund is written to the `FinancialTransaction` ledger. The `payments_integrity` migration adds what Prisma can't express: one live payment per reservation + purpose (double-clicks can't create two checkouts), each payment credited once, each refund debited once, and a sign check (refunds negative).
+* **Safety nets** (all in `npm run job:sweep`, schedule every minute): `reconcilePending` asks the provider about payments whose webhook never arrived (settles them, or expires them with their hold); `retryFailedRefunds` retries refunds the provider rejected. A cancellation is never blocked by a provider outage: the refund is recorded as FAILED and retried.
+* **Late payment**: money that arrives after the hold expired or the booking was cancelled is marked `REFUND_REQUIRED` and refunded in full automatically. An amount/currency mismatch reported by the provider confirms nothing (`AMOUNT_MISMATCH`, audited, needs a human).
+* Refunds on cancel follow the policy snapshot taken at booking time, bounded by what was actually paid.
+* **Not done yet:** a real provider. Chapa (public API: initialize / verify / signed webhook) and Telebirr (merchant API, needs business onboarding) must be implemented against their *current* documentation and tested in their sandboxes before going live. Payment history page (`/payments`) and facility payouts are later phases.

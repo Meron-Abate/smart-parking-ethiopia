@@ -44,12 +44,12 @@ describe("reservation state machine", () => {
 
 describe("cancellation refund", () => {
   const snap = { cancellation: { freeCancelBeforeMinutes: 60, refundPercentBefore: 100, refundPercentAfter: 25 } };
-  const r = (status: string) => ({ status, startAt: t(12), depositCents: 10001, policySnapshot: snap });
-  it("refunds nothing for an unpaid hold", () => expect(cancellationRefundCents(r("PENDING_PAYMENT"), t(8))).toBe(0));
+  const r = (paidCents: number) => ({ startAt: t(12), paidCents, policySnapshot: snap });
+  it("refunds nothing when nothing was paid", () => expect(cancellationRefundCents(r(0), t(8))).toBe(0));
   it("refunds the policy percentage before / after the free-cancel deadline", () => {
-    expect(cancellationRefundCents(r("CONFIRMED"), t(10, 59))).toBe(10001);
-    expect(cancellationRefundCents(r("CONFIRMED"), t(11))).toBe(10001); // exactly at the deadline is still free
-    expect(cancellationRefundCents(r("CONFIRMED"), t(11, 1))).toBe(2500); // rounded half-up, integer santim
+    expect(cancellationRefundCents(r(10001), t(10, 59))).toBe(10001);
+    expect(cancellationRefundCents(r(10001), t(11))).toBe(10001); // exactly at the deadline is still free
+    expect(cancellationRefundCents(r(10001), t(11, 1))).toBe(2500); // rounded half-up, integer santim
   });
 });
 

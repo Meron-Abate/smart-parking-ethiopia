@@ -10,6 +10,7 @@ import { isOpenForWindow } from "@/modules/discovery/hours";
 import { estimateFeeCents, type PricingRuleLike } from "@/modules/pricing/calculate";
 import { capacityFree, capacityIntervals, freeSpaces, liveHold, peakLoad } from "./availability";
 import { applyReservationAction } from "./transitions";
+import { ledger, paidNet, refundReservation } from "@/modules/payments/service";
 import type { CreateReservationInput } from "./schemas";
 
 export interface Actor {
@@ -32,6 +33,13 @@ export const isExclusionViolation = (e: unknown): boolean => {
 };
 
 export const holdMinutes = () => getNumberSetting("hold.minutes", 10);
+
+/**
+ * Row-locks a reservation for the rest of the transaction. Every read-then-change of a reservation's status must
+ * call this before reading: under READ COMMITTED two concurrent requests would otherwise both see the old status
+ * and both act (e.g. two cancels both succeeding). A request that waits on the lock re-reads the committed row.
+ */
+const lockReservation = (tx: Prisma.TransactionClient, id: string) => tx.$executeRaw`SELECT id FROM "Reservation" WHERE id = ${id} FOR UPDATE`;
 
 // ────────────────────────── background-style maintenance (also called lazily) ──────────────────────────
 
@@ -65,14 +73,37 @@ export async function sweep(now: Date = new Date()): Promise<{ expiredHolds: num
     if (reverted) expiredExtensions++;
   }
 
-  const noShows = await db.$executeRaw`
-    UPDATE "Reservation" SET status = 'NO_SHOW'::"ReservationStatus", "blocksInventory" = false, "updatedAt" = now()
+  const due = await db.$queryRaw<{ id: string }[]>`
+    SELECT id FROM "Reservation"
     WHERE status = 'CONFIRMED'::"ReservationStatus" AND "startAt" + ("graceMinutes" * interval '1 minute') < ${now}::timestamptz`;
+  let noShows = 0;
+  for (const { id } of due) if (await markNoShow(id, now)) noShows++;
 
   if (expiredHolds + expiredExtensions + noShows > 0) {
     await audit({ action: "reservation.sweep", metadata: { expiredHolds, expiredExtensions, noShows } });
   }
   return { expiredHolds, expiredExtensions, noShows };
+}
+
+/**
+ * CONFIRMED -> NO_SHOW (exactly once), releasing the space. Then money follows the policy snapshot:
+ * deposit kept (ledger FORFEITURE marker) when forfeitDepositOnNoShow, otherwise refunded.
+ * A no-show fee is NOT charged: there is no card on file to charge; it is documented as a limitation.
+ */
+async function markNoShow(id: string, now: Date): Promise<boolean> {
+  const r = await db.reservation.findUnique({ where: { id } });
+  if (!r) return false;
+  const next = applyReservationAction("CONFIRMED", "noShow");
+  const claimed = await db.reservation.updateMany({ where: { id, status: "CONFIRMED" }, data: next });
+  if (claimed.count === 0) return false;
+  const forfeit = (r.policySnapshot as { cancellation?: { forfeitDepositOnNoShow?: boolean } } | null)?.cancellation?.forfeitDepositOnNoShow ?? true;
+  const paid = await paidNet(db, id);
+  if (paid > 0) {
+    if (forfeit) await db.$transaction((tx) => ledger(tx, { reservationId: id, facilityId: r.facilityId, type: "FORFEITURE", amountCents: paid }));
+    else await refundReservation(id, paid, "No-show: deposit not forfeited by facility policy", now);
+  }
+  await audit({ action: "reservation.no_show", entityType: "Reservation", entityId: id, metadata: { forfeit, paidCents: paid } });
+  return true;
 }
 
 // ────────────────────────── create ──────────────────────────
@@ -209,6 +240,7 @@ export async function getMyReservation(actor: Actor, id: string, now: Date = new
  */
 export async function confirmReservation(id: string, now: Date = new Date(), actor?: Actor) {
   const outcome = await db.$transaction(async (tx) => {
+    await lockReservation(tx, id);
     const r = await tx.reservation.findUnique({ where: { id } });
     if (!r || (actor && r.userId !== actor.id)) throw new AppError("NOT_FOUND", "Reservation not found.");
     if (r.status === "PENDING_PAYMENT" && r.holdExpiresAt && r.holdExpiresAt <= now) return { expired: true as const };
@@ -223,28 +255,31 @@ export async function confirmReservation(id: string, now: Date = new Date(), act
   return outcome.reservation;
 }
 
-/** Refund the driver is owed on cancellation, from the policy snapshot taken at booking time. */
-export function cancellationRefundCents(r: { status: string; startAt: Date; depositCents: number; policySnapshot: unknown }, now: Date): number {
-  if (r.status !== "CONFIRMED") return 0; // nothing has been paid for an unpaid hold
+/** Refund the driver is owed on cancellation: the policy percentage of what they actually PAID (deposit + paid extensions). */
+export function cancellationRefundCents(r: { startAt: Date; paidCents: number; policySnapshot: unknown }, now: Date): number {
   const c = ((r.policySnapshot as { cancellation?: { freeCancelBeforeMinutes: number; refundPercentBefore: number; refundPercentAfter: number } } | null)?.cancellation) ?? null;
-  if (!c) return 0;
+  if (!c || r.paidCents <= 0) return 0;
   const free = now.getTime() <= r.startAt.getTime() - c.freeCancelBeforeMinutes * 60_000;
-  return percentOf(r.depositCents, free ? c.refundPercentBefore : c.refundPercentAfter);
+  return percentOf(r.paidCents, free ? c.refundPercentBefore : c.refundPercentAfter);
 }
 
 export async function cancelReservation(actor: Actor, id: string, now: Date = new Date(), ip?: string | null) {
   const out = await db.$transaction(async (tx) => {
+    await lockReservation(tx, id);
     const r = await tx.reservation.findFirst({ where: { id, userId: actor.id } });
     if (!r) throw new AppError("NOT_FOUND", "Reservation not found.");
     if (r.endAt <= now) throw new AppError("CONFLICT", "This reservation has already ended.");
     const next = applyReservationAction(r.status, "cancel");
-    const refundDueCents = cancellationRefundCents(r, now);
+    const refundDueCents = cancellationRefundCents({ startAt: r.startAt, paidCents: await paidNet(tx, id), policySnapshot: r.policySnapshot }, now);
     await tx.reservation.update({ where: { id }, data: { ...next, holdExpiresAt: null, cancelledAt: now, cancelReason: "Cancelled by driver" } });
     await tx.reservationExtension.updateMany({ where: { reservationId: id, status: "PENDING_PAYMENT" }, data: { status: "REJECTED" } });
     return { id, status: next.status, refundDueCents };
   });
-  await audit({ action: "reservation.cancel", actorId: actor.id, entityType: "Reservation", entityId: id, ip, metadata: { refundDueCents: out.refundDueCents } });
-  return out; // Phase 5 turns refundDueCents into an actual refund
+  // Inventory is already released. The refund runs after the commit; if the provider call fails the refund stays
+  // FAILED and is retried by the sweep job, so a provider outage can never block a cancellation.
+  const refundedCents = out.refundDueCents > 0 ? await refundReservation(id, out.refundDueCents, "Cancelled by driver", now) : 0;
+  await audit({ action: "reservation.cancel", actorId: actor.id, entityType: "Reservation", entityId: id, ip, metadata: { refundDueCents: out.refundDueCents, refundedCents } });
+  return { ...out, refundedCents };
 }
 
 // ────────────────────────── extension ──────────────────────────
@@ -253,6 +288,7 @@ export async function requestExtension(actor: Actor, id: string, extraMinutes: n
   await sweep(now);
   const holdMs = (await holdMinutes()) * 60_000;
   const result = await db.$transaction(async (tx) => {
+    await lockReservation(tx, id);
     const r = await tx.reservation.findFirst({ where: { id, userId: actor.id }, include: { facility: { include: { hours: true, reservationPolicy: true } } } });
     if (!r) throw new AppError("NOT_FOUND", "Reservation not found.");
     if (!["CONFIRMED", "CHECKED_IN", "ACTIVE"].includes(r.status)) throw new AppError("CONFLICT", "Only a confirmed or active reservation can be extended.");
@@ -301,6 +337,9 @@ export async function requestExtension(actor: Actor, id: string, extraMinutes: n
 /** Settles a pending extension (called by the payment flow in Phase 5 and the development-only simulator). */
 export async function confirmExtension(actor: Actor | undefined, extensionId: string, now: Date = new Date()) {
   return db.$transaction(async (tx) => {
+    // lock the parent reservation so a cancel cannot slip in between this check and the update
+    const parent = await tx.reservationExtension.findUnique({ where: { id: extensionId }, select: { reservationId: true } });
+    if (parent) await lockReservation(tx, parent.reservationId);
     const ext = await tx.reservationExtension.findUnique({ where: { id: extensionId }, include: { reservation: true } });
     if (!ext || (actor && ext.reservation.userId !== actor.id)) throw new AppError("NOT_FOUND", "Extension not found.");
     if (ext.status !== "PENDING_PAYMENT") throw new AppError("CONFLICT", `This extension is ${ext.status.toLowerCase().replace(/_/g, " ")}.`);

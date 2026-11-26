@@ -17,7 +17,8 @@ export interface BookingActionsProps {
   refundIfCancelledNowCents: number;
   allowExtensions: boolean;
   pendingExtension: { id: string; additionalFeeCents: number; newEndAt: string; holdExpiresAt: string | null } | null;
-  showSimulator: boolean;
+  /** Mock provider in use: payment pages are test pages. */
+  mockPayments: boolean;
 }
 
 function useCountdown(iso: string | null, onDone: () => void) {
@@ -63,6 +64,24 @@ export function BookingActions(p: BookingActionsProps) {
     }
   }
 
+  async function pay(purpose: "DEPOSIT" | "EXTENSION") {
+    setBusy(true);
+    setMsg({});
+    try {
+      const res = await api<{ payment: { checkoutUrl: string | null } | null; confirmedWithoutPayment: boolean }>(`/api/reservations/${p.id}/pay`, "POST", { purpose });
+      if (res.confirmedWithoutPayment) {
+        setMsg({ ok: "Confirmed. Nothing needed paying." });
+        refresh();
+      } else if (res.payment?.checkoutUrl) {
+        window.location.assign(res.payment.checkoutUrl);
+        return; // leaving the page; keep the button disabled
+      }
+    } catch (x) {
+      setMsg({ err: (x as ApiError).message });
+    }
+    setBusy(false);
+  }
+
   const base = `/api/reservations/${p.id}`;
   const live = p.status === "PENDING_PAYMENT" || p.status === "CONFIRMED";
   const canExtend = ["CONFIRMED", "CHECKED_IN", "ACTIVE"].includes(p.status) && p.allowExtensions && !p.pendingExtension;
@@ -74,15 +93,9 @@ export function BookingActions(p: BookingActionsProps) {
           <p className="font-medium">Your space is held{holdLeft != null ? ` for ${mmss(holdLeft)}` : ""}.</p>
           <p className="mt-1 text-sm">Pay the {formatETB(p.depositCents)} deposit to confirm it. If time runs out, the space is released.</p>
           <div className="mt-3 flex flex-wrap gap-2">
-            {/* Real payment arrives in Phase 5. Shown disabled so it is never mistaken for a working feature. */}
-            <Button type="button" disabled title="Online payment is built in Phase 5">Pay deposit (coming in Phase 5)</Button>
-            {p.showSimulator && (
-              <Button type="button" variant="outline" disabled={busy} onClick={() => run(`${base}/simulate-payment`, undefined, "Simulated payment recorded.")}>
-                Simulate payment (development only)
-              </Button>
-            )}
+            <Button type="button" disabled={busy} onClick={() => pay("DEPOSIT")}>Pay {formatETB(p.depositCents)} deposit</Button>
           </div>
-          {p.showSimulator && <p className="mt-2 text-xs text-muted-foreground">The simulator only changes the booking status. No money moves.</p>}
+          {p.mockPayments && <p className="mt-2 text-xs text-muted-foreground">Test mode: the next page is a stand-in for the payment provider. No real money moves.</p>}
         </section>
       )}
 
@@ -90,11 +103,7 @@ export function BookingActions(p: BookingActionsProps) {
         <section className="rounded-lg border border-amber-300 bg-amber-50 p-4" aria-live="polite">
           <p className="font-medium">Extension waiting for payment{extLeft != null ? ` (${mmss(extLeft)} left)` : ""}.</p>
           <p className="mt-1 text-sm">Extra {formatETB(p.pendingExtension.additionalFeeCents)}. If it is not paid in time your original end time is restored.</p>
-          {p.showSimulator && (
-            <Button type="button" variant="outline" className="mt-3" disabled={busy} onClick={() => run(`${base}/simulate-payment`, undefined, "Simulated extension payment recorded.")}>
-              Simulate extension payment (development only)
-            </Button>
-          )}
+          <Button type="button" className="mt-3" disabled={busy} onClick={() => pay("EXTENSION")}>Pay {formatETB(p.pendingExtension.additionalFeeCents)} for the extension</Button>
         </section>
       )}
 

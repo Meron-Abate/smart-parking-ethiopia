@@ -46,6 +46,10 @@ interface Options<S extends z.ZodTypeAny | undefined, Q extends z.ZodTypeAny | u
   /** Validated against the URL query string. */
   query?: Q;
   rateLimit?: { name: string; limit: number; windowMs: number };
+  /** Provider callbacks come from other origins and prove themselves with a signature instead of the Origin header. */
+  skipOriginCheck?: boolean;
+  /** Hand the handler the unparsed body text (needed to verify webhook signatures). */
+  rawBody?: boolean;
 }
 
 interface Ctx<S extends z.ZodTypeAny | undefined, Q extends z.ZodTypeAny | undefined> {
@@ -55,6 +59,7 @@ interface Ctx<S extends z.ZodTypeAny | undefined, Q extends z.ZodTypeAny | undef
   query: Q extends z.ZodTypeAny ? z.infer<Q> : undefined;
   params: Record<string, string>;
   ip: string;
+  rawText: string;
 }
 
 /**
@@ -70,7 +75,7 @@ export function route<
     routeCtx: { params: Promise<Record<string, string>> },
   ): Promise<NextResponse> => {
     try {
-      assertSameOrigin(req);
+      if (!opts.skipOriginCheck) assertSameOrigin(req);
       const ip = clientIp(req);
       if (opts.rateLimit) rateLimit(`${opts.rateLimit.name}:${ip}`, opts.rateLimit.limit, opts.rateLimit.windowMs);
 
@@ -84,6 +89,8 @@ export function route<
       let query: unknown;
       if (opts.query) query = opts.query.parse(Object.fromEntries(req.nextUrl.searchParams));
 
+      let rawText = "";
+      if (opts.rawBody) rawText = await req.text();
       let body: unknown;
       if (opts.body) {
         const text = await req.text();
@@ -104,6 +111,7 @@ export function route<
         query: query as Ctx<S, Q>["query"],
         params: (await routeCtx?.params) ?? {},
         ip,
+        rawText,
       });
     } catch (e) {
       return errorResponse(e);

@@ -9,6 +9,9 @@ import { addVehicle, removeVehicle } from "@/modules/vehicles/service";
 import { vehicleSchema } from "@/modules/vehicles/schemas";
 import { discover } from "@/modules/discovery/service";
 import { discoverQuery } from "@/modules/discovery/schemas";
+import { handleWebhook, initiatePayment } from "@/modules/payments/service";
+import { mockComplete } from "@/modules/payments/mock-provider";
+import { purgeMoney } from "../helpers/purge";
 
 const tag = `r${Date.now()}`;
 const NOW = new Date("2026-11-23T06:00:00Z"); // Monday 09:00 Addis
@@ -52,12 +55,20 @@ async function withSpaces(facilityId: string, n: number) {
 const book = (d: Driver, facilityId: string, startH: number, durationMinutes: number, extra: object = {}, now = NOW) =>
   createReservation(d.actor, createReservationSchema.parse({ facilityId, vehicleId: d.vehicleId, startAt: at(startH), durationMinutes, ...extra }), now);
 
+/** Pays the deposit through the real payment flow (mock provider), so cancellation refunds have money behind them. */
+async function pay(d: Driver, reservationId: string, now = NOW) {
+  const { payment } = await initiatePayment(d.actor, reservationId, "DEPOSIT", {}, now);
+  const delivery = await mockComplete(payment!.reference, "succeeded", { amountCents: payment!.amountCents });
+  await handleWebhook("mock", delivery.rawBody, delivery.headers, now);
+}
+
 beforeAll(async () => {
   orgId = (await db.organization.create({ data: { name: `Org-${tag}`, status: "ACTIVE" } })).id;
   await db.platformSetting.upsert({ where: { key: "hold.minutes" }, update: {}, create: { key: "hold.minutes", value: 10 } });
 });
 
 afterAll(async () => {
+  await purgeMoney(facilityIds);
   await db.reservationExtension.deleteMany({ where: { reservation: { facilityId: { in: facilityIds } } } });
   await db.reservation.deleteMany({ where: { facilityId: { in: facilityIds } } });
   await db.auditLog.deleteMany({ where: { actorId: { in: userIds } } });
@@ -200,7 +211,7 @@ describe("hold expiry, confirmation, cancellation", () => {
     const f = await facility("cancel", { totalCapacity: 1 }, { depositPercent: 50 });
     const [a, b] = await Promise.all([driver("m1"), driver("m2")]);
     const r = await book(a, f.id, 12, 60); // start 12:00Z, fee 3000, deposit 1500
-    await confirmReservation(r.id, NOW, a.actor);
+    await pay(a, r.id);
     await expect(book(b, f.id, 12, 60)).rejects.toMatchObject({ code: "CONFLICT" });
     const out = await cancelReservation(a.actor, r.id, NOW); // 6h before: free cancel
     expect(out).toMatchObject({ status: "CANCELLED", refundDueCents: 1500 });
@@ -213,9 +224,10 @@ describe("hold expiry, confirmation, cancellation", () => {
     const f = await facility("latecancel", { totalCapacity: 5 }, { depositPercent: 50 });
     const a = await driver("n1");
     const r = await book(a, f.id, 8, 60);
-    await confirmReservation(r.id, NOW, a.actor);
+    await pay(a, r.id);
     const late = new Date(T(8).getTime() - 30 * MIN); // inside the 60-minute window
-    expect((await cancelReservation(a.actor, r.id, late)).refundDueCents).toBe(0);
+    const lateOut = await cancelReservation(a.actor, r.id, late);
+    expect(lateOut).toMatchObject({ refundDueCents: 0, refundedCents: 0 });
     const b = await driver("n2");
     const h = await book(b, f.id, 10, 60);
     expect((await cancelReservation(b.actor, h.id, NOW)).refundDueCents).toBe(0);

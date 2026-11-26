@@ -117,7 +117,10 @@ export async function discover(input: DiscoverInput, now: Date = new Date()): Pr
   for (const r of spaceRows) free.set(r.facilityId, Number(r.free));
   for (const f of rows) if (f.inventoryModel === "CAPACITY_BASED") free.set(f.id, Math.max(0, f.totalCapacity - peakLoad(capIntervals.get(f.id) ?? [], start, end)));
 
-  // 3. Evaluate each candidate.
+  // 3. Walking estimates for all candidates at once (a routed provider makes network calls; never do them one by one).
+  const walks = new Map(await Promise.all(rows.map(async (f) => [f.id, await router.walkFromParkingToDestination(f, dest)] as const)));
+
+  // 4. Evaluate each candidate.
   const out: DiscoveredFacility[] = [];
   for (const f of rows) {
     const distanceMeters = Math.round(distanceById.get(f.id) ?? 0);
@@ -152,7 +155,7 @@ export async function discover(input: DiscoverInput, now: Date = new Date()): Pr
     out.push({
       id: f.id, name: f.name, type: f.type, address: f.address, neighborhood: f.neighborhood,
       latitude: f.latitude, longitude: f.longitude, distanceMeters,
-      walk: await router.walkFromParkingToDestination(f, dest),
+      walk: walks.get(f.id)!,
       status, bookable, reason, availableUnits, totalCapacity: f.totalCapacity,
       estimatedFeeCents, unit: rule?.unit ?? null, firstUnitCents: rule?.firstUnitCents ?? null,
       depositPercent: policy?.depositPercent ?? 0,
