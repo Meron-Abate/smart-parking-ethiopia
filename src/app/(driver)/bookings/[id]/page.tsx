@@ -7,6 +7,8 @@ import { mockPaymentsAllowed } from "@/modules/payments/mock-provider";
 import { AppError } from "@/platform/errors";
 import { ReservationBadge } from "@/components/booking/reservation-badge";
 import { BookingActions } from "@/components/booking/booking-actions";
+import { EntryCode } from "@/components/booking/entry-code";
+import { earlyCheckInMinutes, overstayGraceMinutes } from "@/modules/checkin/service";
 import { fmtAddis } from "@/lib/addis-time";
 import { formatETB } from "@/platform/money";
 import { db } from "@/platform/db";
@@ -29,7 +31,9 @@ export default async function BookingDetail({ params, searchParams }: { params: 
     if (e instanceof AppError && e.code === "NOT_FOUND") notFound();
     throw e;
   }
-  const [payments, paidCents] = await Promise.all([paymentsForReservation(user, id), paidNet(db, id)]);
+  const [payments, paidCents, early, overstayGrace] = await Promise.all([paymentsForReservation(user, id), paidNet(db, id), earlyCheckInMinutes(), overstayGraceMinutes()]);
+  const now = new Date();
+  const closesAt = new Date(r.startAt.getTime() + r.graceMinutes * 60_000);
   // the redirect only says WHICH payment to look at; the status shown is what our database settled
   const justPaid = paid ? payments.find((x) => x.reference === paid) : undefined;
   const snap = r.policySnapshot as Snapshot | null;
@@ -54,6 +58,36 @@ export default async function BookingDetail({ params, searchParams }: { params: 
           {["PENDING", "INITIATED"].includes(justPaid.status) && "We are waiting for the payment provider to confirm. This page updates when it does."}
           {["EXPIRED", "AMOUNT_MISMATCH"].includes(justPaid.status) && "We could not confirm this payment. If you were charged, contact support with the reference " + justPaid.reference + "."}
         </div>
+      )}
+
+      {r.status === "CONFIRMED" && now < closesAt && (
+        <EntryCode
+          reservationId={r.id}
+          reference={r.reference}
+          plateNumber={r.vehicle.plateNumber}
+          opensAt={new Date(r.startAt.getTime() - early * 60_000).toISOString()}
+          closesAt={closesAt.toISOString()}
+        />
+      )}
+
+      {r.status === "CHECKED_IN" && r.session && (
+        <section className="rounded-lg border border-sky-300 bg-sky-50 p-4 text-sky-950">
+          <h2 className="font-semibold">You're parked</h2>
+          <p className="mt-1 text-sm">Checked in at {fmtAddis(r.session.checkInAt.toISOString())}{r.space ? `, space ${r.space.label}` : ""}. Leave by <strong>{fmtAddis(r.endAt.toISOString())}</strong>.</p>
+          <p className="mt-1 text-sm">Leaving more than {overstayGrace} minutes late is charged as extra time at your booking's price. Need longer? Extend below.</p>
+        </section>
+      )}
+
+      {r.status === "COMPLETED" && r.session?.finalFeeCents != null && (
+        <section className="rounded-lg border border-border bg-card p-4" aria-labelledby="receipt-h">
+          <h2 id="receipt-h" className="font-semibold">Receipt {r.session.receiptNumber}</h2>
+          <dl className="mt-2 grid gap-2 text-sm sm:grid-cols-2">
+            <div><dt className="text-xs text-muted-foreground">In</dt><dd>{fmtAddis(r.session.checkInAt.toISOString())}</dd></div>
+            <div><dt className="text-xs text-muted-foreground">Out</dt><dd>{r.session.checkOutAt ? fmtAddis(r.session.checkOutAt.toISOString()) : "-"}</dd></div>
+            <div><dt className="text-xs text-muted-foreground">Total</dt><dd className="font-medium">{formatETB(r.session.finalFeeCents)}</dd></div>
+            <div><dt className="text-xs text-muted-foreground">Paid in the app / at the gate</dt><dd>{formatETB(paidCents)} / {formatETB(Math.max(0, r.session.finalFeeCents - paidCents))}</dd></div>
+          </dl>
+        </section>
       )}
 
       <BookingActions

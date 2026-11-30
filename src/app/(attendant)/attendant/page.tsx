@@ -1,5 +1,16 @@
-import { PhasePlaceholder } from "@/components/app-shell";
+import { requirePageRole } from "@/modules/auth/current-user";
+import { staffFacilities } from "@/modules/checkin/service";
+import { GateConsole } from "@/components/attendant/gate-console";
 
-export default function AttendantHome() {
-  return <PhasePlaceholder title="Today's bookings" phase="Phase 6" />;
+export const dynamic = "force-dynamic";
+
+export default async function AttendantHome() {
+  const user = await requirePageRole("ATTENDANT", "FACILITY_ADMIN", "SUPER_ADMIN");
+  const facilities = await staffFacilities(user);
+  return (
+    <div className="space-y-4">
+      <h1 className="text-2xl font-semibold">Gate</h1>
+      <GateConsole facilities={facilities} />
+    </div>
+  );
 }

@@ -39,7 +39,7 @@ export const holdMinutes = () => getNumberSetting("hold.minutes", 10);
  * call this before reading: under READ COMMITTED two concurrent requests would otherwise both see the old status
  * and both act (e.g. two cancels both succeeding). A request that waits on the lock re-reads the committed row.
  */
-const lockReservation = (tx: Prisma.TransactionClient, id: string) => tx.$executeRaw`SELECT id FROM "Reservation" WHERE id = ${id} FOR UPDATE`;
+export const lockReservation = (tx: Prisma.TransactionClient, id: string) => tx.$executeRaw`SELECT id FROM "Reservation" WHERE id = ${id} FOR UPDATE`;
 
 // ────────────────────────── background-style maintenance (also called lazily) ──────────────────────────
 
@@ -211,6 +211,7 @@ const detailInclude = {
   space: { select: { label: true } },
   vehicle: { select: { plateNumber: true, type: true } },
   extensions: { orderBy: { createdAt: "desc" as const } },
+  session: { select: { status: true, checkInAt: true, checkOutAt: true, actualMinutes: true, finalFeeCents: true, receiptNumber: true } },
 } satisfies Prisma.ReservationInclude;
 
 export async function listMyReservations(actor: Actor, scope: "upcoming" | "past" | "all", now: Date = new Date()) {

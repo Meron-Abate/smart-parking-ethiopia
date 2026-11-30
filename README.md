@@ -14,7 +14,8 @@ Architecture, ER diagram, lifecycle and payment diagrams, assumptions: [docs/ARC
 | 3 Destination discovery (autocomplete, radius search, availability, map) | **done** (see Phase 3 notes) |
 | 4 Reservations (holds, no-double-booking, cancel, extend, expiry/no-show sweep, vehicles) | **done** |
 | 5 Payments (provider abstraction, mock provider, webhooks, reconciliation, refunds, ledger) | **done** (mock provider only; no real provider integrated yet, see Phase 5 notes) |
-| 6–9 | not started |
+| 6 Gate: entry codes, check-in, parking sessions, check-out with final fee | **done** (QR picture pending a library choice, see Phase 6 notes) |
+| 7–9 | not started |
 
 Driver pages for active parking, payments and notifications are placeholders until their phase. Unbuilt sidebar items are deliberately not links.
 
@@ -96,7 +97,7 @@ Seed facilities use approximate coordinates and are marked "(demo)".
 * Payment and refunds: see Phase 5 (the Phase 4 "Simulate payment" endpoint is gone).
 * **Concurrency.** Every read-then-change of a reservation (confirm, cancel, extend, confirm extension, payment settlement) first row-locks the reservation (`lockReservation`, `SELECT … FOR UPDATE`), so simultaneous requests are applied one after another and the second sees the first's result. Tests fire concurrent cancels and assert exactly one succeeds and one refund exists.
 * Limits: 3 unpaid holds per driver; a vehicle cannot hold two overlapping reservations; 10 vehicles per driver.
-* Not in Phase 4: choosing a specific numbered space in the UI (the API accepts `spaceId`; the UI auto-assigns), attendant check-in/QR (Phase 6), notifications (Phase 8).
+* Not in Phase 4: choosing a specific numbered space in the UI (the API accepts `spaceId`; the UI auto-assigns), notifications (Phase 8).
 
 ## Phase 5 notes: payments
 
@@ -109,3 +110,27 @@ Seed facilities use approximate coordinates and are marked "(demo)".
 * **Late payment**: money that arrives after the hold expired or the booking was cancelled is marked `REFUND_REQUIRED` and refunded in full automatically. An amount/currency mismatch reported by the provider confirms nothing (`AMOUNT_MISMATCH`, audited, needs a human).
 * Refunds on cancel follow the policy snapshot taken at booking time, bounded by what was actually paid.
 * **Not done yet:** a real provider. Chapa (public API: initialize / verify / signed webhook) and Telebirr (merchant API, needs business onboarding) must be implemented against their *current* documentation and tested in their sandboxes before going live. Payment history page (`/payments`) and facility payouts are later phases.
+
+## Phase 6 notes: the gate
+
+* **Driver:** a confirmed booking shows an "At the gate" card with the booking reference, the plate and a button for the entry QR. Opening it calls `POST /api/reservations/:id/entry-code`, which issues a one-time code and revokes any earlier one. Only the code's SHA-256 hash is stored. After check-in the card becomes "You're parked", and after check-out it becomes a receipt.
+* **Attendant** (`/attendant`, also open to facility admins and super admins): one gate screen per car park.
+  * Check a car in: scan the QR or type the booking reference, see the booking, type the plate read off the car, then confirm.
+  * Parked now: each parked car has a Check out button. It shows the bill first, then completes the check-out with a receipt.
+  * Expected today: today's confirmed arrivals (in Addis time).
+  * Camera scanning uses the browser's built-in `BarcodeDetector` (Chrome/Edge on Android, ChromeOS and macOS) and is hidden where that isn't available. Handheld USB or Bluetooth scanners work everywhere, because they type into the code box.
+* **Rules:**
+  * Check-in opens `checkin.earlyMinutes` (default 30) before the arrival time and closes when the booking's arrival grace period ends. After that the no-show sweep takes over.
+  * The plate must match the booked vehicle (case and spaces ignored).
+  * A code works once.
+  * A checked-in booking can't be cancelled and is never swept as a no-show.
+  * Staff can only act on their own facility. A booking from another car park reveals nothing.
+* **Bill at check-out:** the booked time is charged (paid extensions included, an unpaid pending extension not) even when leaving early. Leaving more than `checkout.overstayGraceMinutes` (default 10) after the booked end is charged as extra time at the booking's snapshotted price (the facility's rounding applies). The balance after what was paid online is collected at the gate and written to the ledger as `FINAL_BALANCE`. Any overpayment is refunded automatically. The attendant must confirm exactly the amount shown; if time moved the price on, the server refuses and shows the new bill.
+* **Concurrency:** check-in and check-out lock the reservation like every other change. Tests run three attendants checking the same car in, and out, at once and assert one session, one receipt and one ledger entry.
+* **Audit:** every scan, including failures (INVALID / EXPIRED / USED / WRONG_FACILITY / BAD_STATUS / TOO_EARLY / TOO_LATE / PLATE_MISMATCH), is a `QRScanEvent`. Check-in and check-out are also in the audit log.
+* API (staff roles + facility scope): `GET /api/attendant/facilities`, `GET /api/attendant/overview?facilityId`, `GET /api/attendant/lookup?facilityId&q` (plate or reference, around today), `POST /api/attendant/arrivals/preview`, `POST /api/attendant/check-in`, `POST /api/attendant/check-out/preview`, `POST /api/attendant/check-out`.
+* **Not done yet:**
+  * The QR *picture*: `src/components/booking/qr-image.tsx` shows the code as text until a QR encoder library is chosen.
+  * Overstays that run into the next booking of the same numbered space are not detected.
+  * Taking the gate balance through the payment provider: it's recorded as collected at the gate (cash).
+  * Managing attendants from the facility pages (Phase 7).
