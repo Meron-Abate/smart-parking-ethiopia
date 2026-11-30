@@ -81,6 +81,11 @@ export function AuthForm({ mode }: { mode: Mode }) {
       <Field id="password" label={t("auth.password")} error={e("password")}>
         <Input id="password" type="password" autoComplete={mode === "login" ? "current-password" : "new-password"} {...register("password")} />
       </Field>
+      {mode === "login" && (
+        <p className="-mt-2 text-right text-sm">
+          <Link className="font-semibold text-primary hover:underline" href="/forgot-password">Forgot your password?</Link>
+        </p>
+      )}
       <FormMessage error={serverError} />
       <Button type="submit" size="lg" className="w-full" disabled={isSubmitting}>
         {t(mode === "login" ? "auth.submit.login" : "auth.submit.register")}

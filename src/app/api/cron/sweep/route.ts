@@ -2,6 +2,8 @@ import { timingSafeEqual } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { sweep } from "@/modules/reservations/service";
 import { reconcilePending, retryFailedRefunds } from "@/modules/payments/service";
+import { retryFailedEmails } from "@/modules/notifications/service";
+import { purgeAuthTokens } from "@/modules/auth/password-reset";
 
 /**
  * Scheduled housekeeping for serverless hosting (Vercel Cron calls this with `Authorization: Bearer $CRON_SECRET`).
@@ -24,5 +26,7 @@ export async function GET(req: NextRequest) {
   const reservations = await sweep();
   const reconciledPayments = await reconcilePending();
   const refundsCompleted = await retryFailedRefunds();
-  return NextResponse.json({ data: { ...reservations, reconciledPayments, refundsCompleted } });
+  const emailsResent = await retryFailedEmails();
+  const tokensPurged = (await purgeAuthTokens()).count;
+  return NextResponse.json({ data: { ...reservations, reconciledPayments, refundsCompleted, emailsResent, tokensPurged } });
 }

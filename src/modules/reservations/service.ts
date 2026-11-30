@@ -12,6 +12,7 @@ import { capacityFree, capacityIntervals, freeSpaces, liveHold, peakLoad } from 
 import { applyReservationAction } from "./transitions";
 import { ledger, paidNet, refundReservation } from "@/modules/payments/service";
 import type { CreateReservationInput } from "./schemas";
+import { notifyCancelled, notifyHoldExpired, notifyNoShow } from "@/modules/notifications/events";
 
 export interface Actor {
   id: string;
@@ -74,12 +75,13 @@ export const lockReservation = (tx: Prisma.TransactionClient, id: string) => tx.
  *  3. confirmed reservations whose grace period passed without arrival -> NO_SHOW
  */
 export async function sweep(now: Date = new Date()): Promise<{ expiredHolds: number; expiredExtensions: number; noShows: number }> {
-  const expiredHolds = (
-    await db.reservation.updateMany({
-      where: { status: "PENDING_PAYMENT", holdExpiresAt: { lte: now } },
-      data: { status: "EXPIRED", blocksInventory: false },
-    })
-  ).count;
+  // RETURNING tells us exactly which holds THIS call expired, so each driver is told once
+  const expired = await db.$queryRaw<{ id: string }[]>`
+    UPDATE "Reservation" SET status = 'EXPIRED'::"ReservationStatus", "blocksInventory" = false, "updatedAt" = now()
+    WHERE status = 'PENDING_PAYMENT'::"ReservationStatus" AND "holdExpiresAt" <= ${now}::timestamptz
+    RETURNING id`;
+  const expiredHolds = expired.length;
+  for (const { id } of expired) await notifyHoldExpired(id);
 
   let expiredExtensions = 0;
   const stale = await db.reservationExtension.findMany({ where: { status: "PENDING_PAYMENT", holdExpiresAt: { lte: now } } });
@@ -126,6 +128,7 @@ async function markNoShow(id: string, now: Date): Promise<boolean> {
     else await refundReservation(id, paid, "No-show: deposit not forfeited by facility policy", now);
   }
   await audit({ action: "reservation.no_show", entityType: "Reservation", entityId: id, metadata: { forfeit, paidCents: paid } });
+  await notifyNoShow(id, forfeit, paid);
   return true;
 }
 
@@ -303,6 +306,7 @@ export async function cancelReservation(actor: Actor, id: string, now: Date = ne
   // FAILED and is retried by the sweep job, so a provider outage can never block a cancellation.
   const refundedCents = out.refundDueCents > 0 ? await refundReservation(id, out.refundDueCents, "Cancelled by driver", now) : 0;
   await audit({ action: "reservation.cancel", actorId: actor.id, entityType: "Reservation", entityId: id, ip, metadata: { refundDueCents: out.refundDueCents, refundedCents } });
+  await notifyCancelled(id, out.refundDueCents);
   return { ...out, refundedCents };
 }
 

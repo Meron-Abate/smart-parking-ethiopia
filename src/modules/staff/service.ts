@@ -11,6 +11,7 @@ import { audit } from "@/modules/audit/service";
 import { hashPassword } from "@/modules/auth/password";
 import { assertFacilityAccess } from "@/modules/rbac/scope";
 import type { AddStaffInput } from "./schemas";
+import { notifyStaffAdded } from "@/modules/notifications/events";
 
 interface Actor { id: string; role: string }
 const MANAGERS = ["FACILITY_ADMIN", "SUPER_ADMIN"];
@@ -68,7 +69,8 @@ export async function addStaff(actor: Actor, facilityId: string, input: AddStaff
     if (!input.fullName) throw new AppError("VALIDATION_ERROR", "Enter the person's name to create their account.", { fieldErrors: { fullName: ["Enter the person's name"] } });
     temporary = temporaryPassword();
     const u = await db.user.create({
-      data: { email: input.email, phone: input.phone, role: "ATTENDANT", passwordHash: await hashPassword(temporary), profile: { create: { fullName: input.fullName } } },
+      // mustChangePassword: the admin saw this password, so the attendant must pick their own on first sign-in
+      data: { email: input.email, phone: input.phone, role: "ATTENDANT", passwordHash: await hashPassword(temporary), mustChangePassword: true, profile: { create: { fullName: input.fullName } } },
     });
     userId = u.id;
   }
@@ -78,6 +80,8 @@ export async function addStaff(actor: Actor, facilityId: string, input: AddStaff
     ? await db.facilityStaff.update({ where: { id: already.id }, data: { active: true, role: input.role }, include: { user: { include: { profile: true } } } })
     : await db.facilityStaff.create({ data: { facilityId, userId, role: input.role }, include: { user: { include: { profile: true } } } });
   await audit({ action: "staff.add", actorId: actor.id, entityType: "ParkingFacility", entityId: facilityId, ip, metadata: { staffId: row.id, userId, role: input.role, newAccount: temporary !== null } });
+  const facility = await db.parkingFacility.findUnique({ where: { id: facilityId }, select: { name: true } });
+  await notifyStaffAdded(userId, facility?.name ?? "your car park");
   return { staff: view(row), temporaryPassword: temporary };
 }
 

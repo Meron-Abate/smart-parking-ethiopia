@@ -16,7 +16,8 @@ Architecture, ER diagram, lifecycle and payment diagrams, assumptions: [docs/ARC
 | 5 Payments (provider abstraction, mock provider, webhooks, reconciliation, refunds, ledger) | **done** (mock provider only; no real provider integrated yet, see Phase 5 notes) |
 | 6 Gate: entry codes, check-in, parking sessions, check-out with final fee | **done** (see Phase 6 notes) |
 | 7 Staff management, API documentation, redesigned UI | **done** (see Phase 7 notes) |
-| 8–9 | not started |
+| 8 Notifications, password reset, password change, forced change for temporary passwords | **done** (email in test mode until a provider is chosen, see Phase 8 notes) |
+| 9 | started: hosted on Vercel + Neon, see docs/DEPLOY.md |
 
 Driver pages for active parking, payments and notifications are placeholders until their phase. Unbuilt sidebar items are deliberately not links.
 
@@ -64,7 +65,7 @@ Seed facilities use approximate coordinates and are marked "(demo)".
 
 ## Known Phase 1 limitations
 
-* Password reset, email/phone verification: not implemented (need Phase 8 notification delivery).
+* Email/phone verification: not implemented yet (the token table supports it; needs a real email/SMS provider).
 * Rate limiter is in-memory/per-process; Redis-backed in Phase 4.
 * shadcn/ui components are hand-written in shadcn's style (`src/components/ui`); the shadcn CLI was not run.
 * The `Roles`/`Permissions` tables from the spec are replaced by a role enum + membership tables (see ARCHITECTURE §0.1 C3).
@@ -149,3 +150,26 @@ Seed facilities use approximate coordinates and are marked "(demo)".
   * Icons come from `lucide-react`, which was already a dependency. No new packages were added for the redesign.
 * **Admin overview** (`/admin`) shows live numbers: car parks by status, users, today's bookings, cars parked now, and net money collected over the last 30 days.
 * **Fix:** concurrent bookings of the last numbered space could hit a Postgres deadlock (`40P01`), which returned a 500 to the losing driver. The insert now retries briefly, so the loser gets the normal "space was just taken" message.
+
+## Phase 8 notes: notifications and passwords
+
+* **In-app notifications** for every event that matters to someone: booking confirmed, payment declined, late payment refunded, extension confirmed, cancelled (with refund), hold expired, no-show, checked in, checked out (receipt), car park approved / rejected / suspended (to the organization's admins), added as staff, password changed.
+  * Bell with an unread count in the top bar; `/notifications` (all roles) with mark-read and older pages.
+  * Messages are written in `src/modules/notifications/events.ts`.
+  * Notifying is best-effort and runs after the change is committed: a failure is logged and never breaks a booking, payment or check-in.
+  * Expired holds are found with `UPDATE … RETURNING`, so each driver is told exactly once even when sweeps overlap.
+* **Email:** `EMAIL_PROVIDER` selects the provider (`src/modules/notifications/email.ts`).
+  * `outbox` (the default outside production) sends nothing; the messages are listed on `/dev/outbox` so reset links can be followed locally.
+  * `none` (the default in production) means in-app only.
+  * A real provider (Resend, SES, SMTP…) still has to be chosen; it implements one `send()` against its current docs.
+  * Failed emails are retried by the sweep job, up to 5 times within 2 days. Messages that carry a secret (reset links) are blanked in the database once a real provider has delivered them.
+* **Forgot password** (`/forgot-password` → email → `/reset-password?token=`):
+  * The link is 32 random bytes; only its SHA-256 hash is stored. It works once, for 30 minutes, and at most 3 are sent per account per hour.
+  * The answer is the same whether or not the account exists.
+  * Resetting voids the account's other links and clears the lockout.
+  * Phone-only accounts can't reset until an SMS provider is chosen.
+* **Sign out everywhere:** a password reset or change sets `passwordChangedAt`. Sessions issued before it are rejected on their next request; the device that changed the password gets a fresh session.
+* **Account page** (`/account`): your details and a password change (current password required, can't reuse it).
+* **Temporary passwords:** staff accounts created by an admin start with `mustChangePassword`.
+  * Pages redirect them to `/account?first=1`, and every API except `/api/auth/*` answers 403 until they choose their own password.
+* Housekeeping (`/api/cron/sweep`, `npm run job:sweep`) also retries failed emails and deletes used or expired one-time tokens after 7 days.

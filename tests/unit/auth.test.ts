@@ -39,9 +39,11 @@ describe("register schema", () => {
 });
 
 describe("session tokens", () => {
-  it("round-trips and carries only the user id", async () => {
+  it("round-trips and carries only the user id (plus when it was issued, for sign-out-everywhere)", async () => {
     const tok = await signSession("user_1", SECRET, 1);
-    expect(await verifySession(tok, SECRET)).toEqual({ sub: "user_1" });
+    const claims = await verifySession(tok, SECRET);
+    expect(claims).toEqual({ sub: "user_1", iat: expect.any(Number) });
+    expect(Math.abs(claims!.iat - Date.now() / 1000)).toBeLessThan(5);
   });
   it("rejects a token signed with another secret", async () => {
     const tok = await signSession("user_1", "another-secret-another-secret-12345678", 1);

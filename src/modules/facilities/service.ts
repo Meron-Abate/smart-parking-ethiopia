@@ -8,6 +8,7 @@ import { assertFacilityAccess, assertOrganizationAccess, type Actor } from "@/mo
 import { depositLimits } from "@/modules/settings/service";
 import { nextFacilityStatus, type FacilityAction } from "./transitions";
 import { facilityUpdateSchema } from "./schemas";
+import { notifyFacilityReviewed } from "@/modules/notifications/events";
 import type {
   facilityCreateSchema,
   facilityListQuery,
@@ -205,5 +206,6 @@ export async function reviewFacility(
     data: { status: to, rejectionReason: action === "reject" || action === "suspend" ? (reason ?? null) : null },
   });
   await audit({ action: `facility.${action}`, actorId: actor.id, actorRole: actor.role, entityType: "ParkingFacility", entityId: id, metadata: { from: f.status, to, reason }, ip });
+  await notifyFacilityReviewed(id, action, reason);
   return updated;
 }

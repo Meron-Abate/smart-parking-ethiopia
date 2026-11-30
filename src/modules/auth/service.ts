@@ -8,7 +8,7 @@ import { normalizePhone, type LoginInput, type RegisterInput } from "./schemas";
 const MAX_FAILED = 5;
 const LOCK_MINUTES = 15;
 
-export type PublicUser = Pick<User, "id" | "email" | "phone" | "role" | "status"> & { fullName: string | null };
+export type PublicUser = Pick<User, "id" | "email" | "phone" | "role" | "status" | "mustChangePassword"> & { fullName: string | null };
 
 const toPublic = (u: User & { profile?: { fullName: string } | null }): PublicUser => ({
   id: u.id,
@@ -16,6 +16,7 @@ const toPublic = (u: User & { profile?: { fullName: string } | null }): PublicUs
   phone: u.phone,
   role: u.role,
   status: u.status,
+  mustChangePassword: u.mustChangePassword,
   fullName: u.profile?.fullName ?? null,
 });
 
@@ -85,7 +86,10 @@ export async function login(input: LoginInput, ip?: string | null): Promise<Publ
   return toPublic(user);
 }
 
-export async function getUserById(id: string): Promise<PublicUser | null> {
+/** `issuedAt` (seconds): a session issued before the last password change/reset is no longer valid. */
+export async function getUserById(id: string, issuedAt?: number): Promise<PublicUser | null> {
   const u = await db.user.findUnique({ where: { id }, include: { profile: true } });
-  return u && u.status === "ACTIVE" ? toPublic(u) : null;
+  if (!u || u.status !== "ACTIVE") return null;
+  if (issuedAt !== undefined && u.passwordChangedAt && issuedAt < Math.floor(u.passwordChangedAt.getTime() / 1000)) return null;
+  return toPublic(u);
 }

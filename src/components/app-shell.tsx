@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { Sparkles } from "lucide-react";
+import { Bell, Sparkles } from "lucide-react";
+import { unreadCount } from "@/modules/notifications/service";
 import type { PublicUser } from "@/modules/auth/service";
 import { LogoutButton } from "./logout-button";
 import { SidebarNav, type NavItem } from "./sidebar-nav";
@@ -14,8 +15,9 @@ const ROLE_LABEL: Record<string, string> = { DRIVER: "Driver", ATTENDANT: "Atten
 const initials = (s: string) =>
   s.split(/[\s@.]+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("") || "?";
 
-export function AppShell({ area, user, nav, children }: { area: string; user: PublicUser; nav: NavItem[]; children: React.ReactNode }) {
+export async function AppShell({ area, user, nav, children }: { area: string; user: PublicUser; nav: NavItem[]; children: React.ReactNode }) {
   const name = user.fullName ?? user.email ?? user.phone ?? "";
+  const unread = await unreadCount(user.id).catch(() => 0);
   return (
     <div className="min-h-screen md:grid md:grid-cols-[16.5rem_1fr]">
       <aside className="bg-brand-pattern text-white md:sticky md:top-0 md:flex md:h-screen md:flex-col">
@@ -47,7 +49,21 @@ export function AppShell({ area, user, nav, children }: { area: string; user: Pu
           <span className="hidden text-sm text-muted-foreground md:block">
             Signed in as <span className="font-medium text-foreground">{name}</span>
           </span>
-          <LogoutButton />
+          <div className="flex items-center gap-1">
+            <Link
+              href="/notifications"
+              aria-label={unread > 0 ? `Notifications, ${unread} unread` : "Notifications"}
+              className="relative grid size-10 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            >
+              <Bell aria-hidden className="size-5" />
+              {unread > 0 && (
+                <span aria-hidden className="absolute right-1 top-1 grid min-w-5 place-items-center rounded-full bg-danger px-1 text-[11px] font-bold leading-5 text-white ring-2 ring-background">
+                  {unread > 99 ? "99+" : unread}
+                </span>
+              )}
+            </Link>
+            <LogoutButton />
+          </div>
         </header>
         <main className="mx-auto max-w-6xl px-4 py-6 md:px-8 md:py-10">{children}</main>
       </div>

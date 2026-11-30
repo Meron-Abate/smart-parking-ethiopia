@@ -59,6 +59,8 @@ describe("adding staff", () => {
     expect(out.staff).toMatchObject({ email: mail("new1"), fullName: "Hana Gate", role: "ATTENDANT", active: true });
     const u = await db.user.findUniqueOrThrow({ where: { email: mail("new1") } });
     expect(u.role).toBe("ATTENDANT");
+    expect(u.mustChangePassword).toBe(true); // the admin saw the temporary password
+    expect(await db.notification.count({ where: { userId: u.id, event: "staff.added", channel: "IN_APP" } })).toBe(1);
     expect(u.passwordHash).not.toContain(out.temporaryPassword);
     expect(await verifyPassword(out.temporaryPassword!, u.passwordHash)).toBe(true);
     await expect(login({ identifier: mail("new1"), password: out.temporaryPassword! })).resolves.toMatchObject({ role: "ATTENDANT" });

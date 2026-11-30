@@ -187,19 +187,23 @@ enum RoundingMode {
 // ───────────────────── Identity & access ─────────────────────
 
 model User {
-  id               String     @id @default(cuid())
-  email            String?    @unique
-  phone            String?    @unique
-  passwordHash     String
-  role             UserRole   @default(DRIVER)
-  status           UserStatus @default(ACTIVE)
-  emailVerifiedAt  DateTime?  @db.Timestamptz
-  phoneVerifiedAt  DateTime?  @db.Timestamptz
-  failedLoginCount Int        @default(0)
-  lockedUntil      DateTime?  @db.Timestamptz
-  lastLoginAt      DateTime?  @db.Timestamptz
-  createdAt        DateTime   @default(now()) @db.Timestamptz
-  updatedAt        DateTime   @updatedAt @db.Timestamptz
+  id                 String     @id @default(cuid())
+  email              String?    @unique
+  phone              String?    @unique
+  passwordHash       String
+  role               UserRole   @default(DRIVER)
+  status             UserStatus @default(ACTIVE)
+  emailVerifiedAt    DateTime?  @db.Timestamptz
+  phoneVerifiedAt    DateTime?  @db.Timestamptz
+  failedLoginCount   Int        @default(0)
+  lockedUntil        DateTime?  @db.Timestamptz
+  lastLoginAt        DateTime?  @db.Timestamptz
+  /// Set for accounts created with a temporary password (staff); cleared when they choose their own.
+  mustChangePassword Boolean    @default(false)
+  /// Sessions issued before this instant are rejected (password change/reset signs out other devices).
+  passwordChangedAt  DateTime?  @db.Timestamptz
+  createdAt          DateTime   @default(now()) @db.Timestamptz
+  updatedAt          DateTime   @updatedAt @db.Timestamptz
 
   profile       UserProfile?
   vehicles      Vehicle[]
@@ -209,6 +213,7 @@ model User {
   notifications Notification[]
   auditLogs     AuditLog[]
   tickets       SupportTicket[]
+  authTokens    AuthToken[]
   reviews       Review[]
 
   @@index([role, status])
@@ -224,17 +229,17 @@ model UserProfile {
 }
 
 model Vehicle {
-  id          String      @id @default(cuid())
-  userId      String
-  plateNumber String
-  type        VehicleType @default(SEDAN)
-  make        String?
-  model       String?
-  color       String?
-  isDefault   Boolean     @default(false)
-  createdAt   DateTime    @default(now()) @db.Timestamptz
-  deletedAt   DateTime?   @db.Timestamptz
-  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id           String        @id @default(cuid())
+  userId       String
+  plateNumber  String
+  type         VehicleType   @default(SEDAN)
+  make         String?
+  model        String?
+  color        String?
+  isDefault    Boolean       @default(false)
+  createdAt    DateTime      @default(now()) @db.Timestamptz
+  deletedAt    DateTime?     @db.Timestamptz
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
   reservations Reservation[]
 
   @@unique([userId, plateNumber])
@@ -287,47 +292,47 @@ model FacilityStaff {
 // ───────────────────── Facilities & inventory ─────────────────────
 
 model ParkingFacility {
-  id             String         @id @default(cuid())
-  organizationId String
-  name           String
-  description    String?
-  type           FacilityType
-  status         FacilityStatus @default(PENDING_APPROVAL)
+  id              String                                @id @default(cuid())
+  organizationId  String
+  name            String
+  description     String?
+  type            FacilityType
+  status          FacilityStatus                        @default(PENDING_APPROVAL)
   rejectionReason String?
-  inventoryModel InventoryModel @default(INDIVIDUAL_SPACES)
-  address        String
-  subCity        String?
-  neighborhood   String?
+  inventoryModel  InventoryModel                        @default(INDIVIDUAL_SPACES)
+  address         String
+  subCity         String?
+  neighborhood    String?
   // Source of truth for coordinates. `location` is derived by a DB trigger.
-  latitude       Float
-  longitude      Float
-  location       Unsupported("geography(Point,4326)")?
-  contactPhone   String?
-  contactEmail   String?
+  latitude        Float
+  longitude       Float
+  location        Unsupported("geography(Point,4326)")?
+  contactPhone    String?
+  contactEmail    String?
   // Capacity used when inventoryModel = CAPACITY_BASED (and as a cached total otherwise)
-  totalCapacity  Int            @default(0)
-  isCovered      Boolean        @default(false)
-  isIndoor       Boolean        @default(false)
-  is24Hours      Boolean        @default(false)
-  timezone       String         @default("Africa/Addis_Ababa")
-  commissionBps  Int?           // null = platform default
-  createdAt      DateTime       @default(now()) @db.Timestamptz
-  updatedAt      DateTime       @updatedAt @db.Timestamptz
+  totalCapacity   Int                                   @default(0)
+  isCovered       Boolean                               @default(false)
+  isIndoor        Boolean                               @default(false)
+  is24Hours       Boolean                               @default(false)
+  timezone        String                                @default("Africa/Addis_Ababa")
+  commissionBps   Int? // null = platform default
+  createdAt       DateTime                              @default(now()) @db.Timestamptz
+  updatedAt       DateTime                              @updatedAt @db.Timestamptz
 
-  organization Organization @relation(fields: [organizationId], references: [id])
-  staff        FacilityStaff[]
-  images       FacilityImage[]
-  hours        FacilityOperatingHours[]
-  features     FacilityFeature[]
-  floors       ParkingFloor[]
-  zones        ParkingZone[]
-  spaces       ParkingSpace[]
-  pricingRules PricingRule[]
-  reservationPolicy ReservationPolicy?
+  organization       Organization             @relation(fields: [organizationId], references: [id])
+  staff              FacilityStaff[]
+  images             FacilityImage[]
+  hours              FacilityOperatingHours[]
+  features           FacilityFeature[]
+  floors             ParkingFloor[]
+  zones              ParkingZone[]
+  spaces             ParkingSpace[]
+  pricingRules       PricingRule[]
+  reservationPolicy  ReservationPolicy?
   cancellationPolicy CancellationPolicy?
-  reservations Reservation[]
-  maintenance  MaintenanceRecord[]
-  reviews      Review[]
+  reservations       Reservation[]
+  maintenance        MaintenanceRecord[]
+  reviews            Review[]
 
   @@index([organizationId])
   @@index([status])
@@ -350,8 +355,8 @@ model FacilityOperatingHours {
   id           String          @id @default(cuid())
   facilityId   String
   dayOfWeek    Int
-  opensMinute  Int             // 0..1439
-  closesMinute Int             // 1..1440 (1440 = midnight end of day)
+  opensMinute  Int // 0..1439
+  closesMinute Int // 1..1440 (1440 = midnight end of day)
   facility     ParkingFacility @relation(fields: [facilityId], references: [id], onDelete: Cascade)
 
   @@unique([facilityId, dayOfWeek])
@@ -360,7 +365,7 @@ model FacilityOperatingHours {
 model FacilityFeature {
   id         String          @id @default(cuid())
   facilityId String
-  key        String          // e.g. CCTV, GUARD, LIGHTING, EV_CHARGING, CAR_WASH
+  key        String // e.g. CCTV, GUARD, LIGHTING, EV_CHARGING, CAR_WASH
   facility   ParkingFacility @relation(fields: [facilityId], references: [id], onDelete: Cascade)
 
   @@unique([facilityId, key])
@@ -391,16 +396,16 @@ model ParkingZone {
 }
 
 model ParkingSpace {
-  id         String          @id @default(cuid())
-  facilityId String
-  zoneId     String
-  label      String          // e.g. A1
+  id           String              @id @default(cuid())
+  facilityId   String
+  zoneId       String
+  label        String // e.g. A1
   vehicleTypes VehicleType[] // compatible vehicle categories
-  isCovered  Boolean         @default(false)
-  status     SpaceStatus     @default(AVAILABLE)
-  createdAt  DateTime        @default(now()) @db.Timestamptz
-  facility   ParkingFacility @relation(fields: [facilityId], references: [id], onDelete: Cascade)
-  zone       ParkingZone     @relation(fields: [zoneId], references: [id], onDelete: Cascade)
+  isCovered    Boolean             @default(false)
+  status       SpaceStatus         @default(AVAILABLE)
+  createdAt    DateTime            @default(now()) @db.Timestamptz
+  facility     ParkingFacility     @relation(fields: [facilityId], references: [id], onDelete: Cascade)
+  zone         ParkingZone         @relation(fields: [zoneId], references: [id], onDelete: Cascade)
   reservations Reservation[]
   maintenance  MaintenanceRecord[]
   sessions     ParkingSession[]
@@ -411,16 +416,16 @@ model ParkingSpace {
 
 // Blocks inventory for a time window. spaceId null = capacity block (N units).
 model MaintenanceRecord {
-  id         String           @id @default(cuid())
+  id         String          @id @default(cuid())
   facilityId String
   spaceId    String?
-  units      Int              @default(1)
-  startAt    DateTime         @db.Timestamptz
-  endAt      DateTime         @db.Timestamptz
+  units      Int             @default(1)
+  startAt    DateTime        @db.Timestamptz
+  endAt      DateTime        @db.Timestamptz
   reason     String?
-  createdAt  DateTime         @default(now()) @db.Timestamptz
-  facility   ParkingFacility  @relation(fields: [facilityId], references: [id], onDelete: Cascade)
-  space      ParkingSpace?    @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  createdAt  DateTime        @default(now()) @db.Timestamptz
+  facility   ParkingFacility @relation(fields: [facilityId], references: [id], onDelete: Cascade)
+  space      ParkingSpace?   @relation(fields: [spaceId], references: [id], onDelete: Cascade)
 
   @@index([facilityId, startAt, endAt])
 }
@@ -428,50 +433,50 @@ model MaintenanceRecord {
 // ───────────────────── Pricing & policies ─────────────────────
 
 model PricingRule {
-  id             String       @id @default(cuid())
-  facilityId     String
-  name           String       @default("Standard")
-  vehicleType    VehicleType? // null = all
-  unit           PricingUnit  @default(HOURLY)
-  firstUnitCents Int          // price of first unit (hour/day)
-  additionalUnitCents Int     // price of every following unit
-  minimumChargeCents  Int     @default(0)
-  dailyCapCents  Int?         // optional "max per 24h"
-  rounding       RoundingMode @default(UP_TO_HOUR)
+  id                  String          @id @default(cuid())
+  facilityId          String
+  name                String          @default("Standard")
+  vehicleType         VehicleType? // null = all
+  unit                PricingUnit     @default(HOURLY)
+  firstUnitCents      Int // price of first unit (hour/day)
+  additionalUnitCents Int // price of every following unit
+  minimumChargeCents  Int             @default(0)
+  dailyCapCents       Int? // optional "max per 24h"
+  rounding            RoundingMode    @default(UP_TO_HOUR)
   // Future: weekend / time-band rules
-  dayOfWeekMask  Int?         // bitmask, null = every day
-  startMinute    Int?
-  endMinute      Int?
-  priority       Int          @default(0)
-  active         Boolean      @default(true)
-  facility       ParkingFacility @relation(fields: [facilityId], references: [id], onDelete: Cascade)
+  dayOfWeekMask       Int? // bitmask, null = every day
+  startMinute         Int?
+  endMinute           Int?
+  priority            Int             @default(0)
+  active              Boolean         @default(true)
+  facility            ParkingFacility @relation(fields: [facilityId], references: [id], onDelete: Cascade)
 
   @@index([facilityId, active])
 }
 
 model ReservationPolicy {
-  facilityId             String  @id
-  depositPercent         Int     @default(20)  // validated against platform min/max
-  graceMinutes           Int     @default(15)
-  minAdvanceMinutes      Int     @default(0)
-  maxAdvanceDays         Int     @default(14)
-  minDurationMinutes     Int     @default(30)
-  maxDurationMinutes     Int     @default(1440)
-  allowExtensions        Boolean @default(true)
-  allowGraceExtension    Boolean @default(false)
-  depositRefundableOnEarlyExit Boolean @default(false)
-  extensionGraceMinutes  Int     @default(15)
-  facility ParkingFacility @relation(fields: [facilityId], references: [id], onDelete: Cascade)
+  facilityId                   String          @id
+  depositPercent               Int             @default(20) // validated against platform min/max
+  graceMinutes                 Int             @default(15)
+  minAdvanceMinutes            Int             @default(0)
+  maxAdvanceDays               Int             @default(14)
+  minDurationMinutes           Int             @default(30)
+  maxDurationMinutes           Int             @default(1440)
+  allowExtensions              Boolean         @default(true)
+  allowGraceExtension          Boolean         @default(false)
+  depositRefundableOnEarlyExit Boolean         @default(false)
+  extensionGraceMinutes        Int             @default(15)
+  facility                     ParkingFacility @relation(fields: [facilityId], references: [id], onDelete: Cascade)
 }
 
 model CancellationPolicy {
-  facilityId           String @id
-  freeCancelBeforeMinutes Int @default(60)
-  refundPercentBefore  Int    @default(100) // of deposit, when cancelling before the deadline
-  refundPercentAfter   Int    @default(0)
-  noShowFeeCents       Int    @default(0)
-  forfeitDepositOnNoShow Boolean @default(true)
-  facility ParkingFacility @relation(fields: [facilityId], references: [id], onDelete: Cascade)
+  facilityId              String          @id
+  freeCancelBeforeMinutes Int             @default(60)
+  refundPercentBefore     Int             @default(100) // of deposit, when cancelling before the deadline
+  refundPercentAfter      Int             @default(0)
+  noShowFeeCents          Int             @default(0)
+  forfeitDepositOnNoShow  Boolean         @default(true)
+  facility                ParkingFacility @relation(fields: [facilityId], references: [id], onDelete: Cascade)
 }
 
 // ───────────────────── Reservations & sessions ─────────────────────
@@ -483,17 +488,17 @@ model Reservation {
   facilityId  String
   vehicleId   String
   allocation  AllocationType
-  spaceId     String?           // set when allocation = SPACE
+  spaceId     String? // set when allocation = SPACE
   vehicleType VehicleType
   status      ReservationStatus @default(PENDING_PAYMENT)
 
   // Reserved window (UTC)
-  startAt     DateTime          @db.Timestamptz
-  endAt       DateTime          @db.Timestamptz
-  holdExpiresAt DateTime?       @db.Timestamptz
+  startAt         DateTime  @db.Timestamptz
+  endAt           DateTime  @db.Timestamptz
+  holdExpiresAt   DateTime? @db.Timestamptz
   // True while this row occupies inventory. Maintained ONLY by the state machine.
   // The exclusion constraint / capacity check keys off this flag.
-  blocksInventory Boolean       @default(false)
+  blocksInventory Boolean   @default(false)
 
   // Destination the driver searched for (analytics + review context)
   destinationName String?
@@ -505,23 +510,23 @@ model Reservation {
   depositCents      Int
   finalFeeCents     Int?
   graceMinutes      Int
-  policySnapshot    Json            // pricing rule + cancellation + reservation policy at booking time
+  policySnapshot    Json // pricing rule + cancellation + reservation policy at booking time
 
-  cancelledAt   DateTime?         @db.Timestamptz
-  cancelReason  String?
-  createdAt     DateTime          @default(now()) @db.Timestamptz
-  updatedAt     DateTime          @updatedAt @db.Timestamptz
+  cancelledAt  DateTime? @db.Timestamptz
+  cancelReason String?
+  createdAt    DateTime  @default(now()) @db.Timestamptz
+  updatedAt    DateTime  @updatedAt @db.Timestamptz
 
-  user       User            @relation(fields: [userId], references: [id])
-  facility   ParkingFacility @relation(fields: [facilityId], references: [id])
-  vehicle    Vehicle         @relation(fields: [vehicleId], references: [id])
-  space      ParkingSpace?   @relation(fields: [spaceId], references: [id])
-  extensions ReservationExtension[]
-  session    ParkingSession?
-  qrTokens   QRCodeToken[]
-  payments   Payment[]
+  user         User                   @relation(fields: [userId], references: [id])
+  facility     ParkingFacility        @relation(fields: [facilityId], references: [id])
+  vehicle      Vehicle                @relation(fields: [vehicleId], references: [id])
+  space        ParkingSpace?          @relation(fields: [spaceId], references: [id])
+  extensions   ReservationExtension[]
+  session      ParkingSession?
+  qrTokens     QRCodeToken[]
+  payments     Payment[]
   transactions FinancialTransaction[]
-  review     Review?
+  review       Review?
 
   @@index([userId, status])
   @@index([facilityId, startAt, endAt])
@@ -530,64 +535,64 @@ model Reservation {
 }
 
 model ReservationExtension {
-  id            String          @id @default(cuid())
-  reservationId String
-  previousEndAt DateTime        @db.Timestamptz
-  newEndAt      DateTime        @db.Timestamptz
+  id                 String          @id @default(cuid())
+  reservationId      String
+  previousEndAt      DateTime        @db.Timestamptz
+  newEndAt           DateTime        @db.Timestamptz
   additionalFeeCents Int
-  status        ExtensionStatus @default(PENDING_PAYMENT)
-  holdExpiresAt DateTime?       @db.Timestamptz
-  createdAt     DateTime        @default(now()) @db.Timestamptz
-  reservation   Reservation     @relation(fields: [reservationId], references: [id], onDelete: Cascade)
-  payments      Payment[]
+  status             ExtensionStatus @default(PENDING_PAYMENT)
+  holdExpiresAt      DateTime?       @db.Timestamptz
+  createdAt          DateTime        @default(now()) @db.Timestamptz
+  reservation        Reservation     @relation(fields: [reservationId], references: [id], onDelete: Cascade)
+  payments           Payment[]
 
   @@index([reservationId])
 }
 
 model ParkingSession {
-  id            String        @id @default(cuid())
-  reservationId String        @unique
-  facilityId    String
-  spaceId       String?
-  plateNumber   String        // as verified by attendant
-  status        SessionStatus @default(ACTIVE)
-  checkInAt     DateTime      @db.Timestamptz
-  checkOutAt    DateTime?     @db.Timestamptz
-  checkedInById String?
+  id             String        @id @default(cuid())
+  reservationId  String        @unique
+  facilityId     String
+  spaceId        String?
+  plateNumber    String // as verified by attendant
+  status         SessionStatus @default(ACTIVE)
+  checkInAt      DateTime      @db.Timestamptz
+  checkOutAt     DateTime?     @db.Timestamptz
+  checkedInById  String?
   checkedOutById String?
-  actualMinutes Int?
-  finalFeeCents Int?
-  receiptNumber String?       @unique
-  createdAt     DateTime      @default(now()) @db.Timestamptz
-  reservation   Reservation   @relation(fields: [reservationId], references: [id])
-  space         ParkingSpace? @relation(fields: [spaceId], references: [id])
+  actualMinutes  Int?
+  finalFeeCents  Int?
+  receiptNumber  String?       @unique
+  createdAt      DateTime      @default(now()) @db.Timestamptz
+  reservation    Reservation   @relation(fields: [reservationId], references: [id])
+  space          ParkingSpace? @relation(fields: [spaceId], references: [id])
 
   @@index([facilityId, status])
 }
 
 // Only a hash of the token is stored; the raw token exists only in the QR image.
 model QRCodeToken {
-  id            String      @id @default(cuid())
+  id            String        @id @default(cuid())
   reservationId String
-  tokenHash     String      @unique
-  status        QRStatus    @default(ACTIVE)
-  expiresAt     DateTime    @db.Timestamptz
-  usedAt        DateTime?   @db.Timestamptz
-  createdAt     DateTime    @default(now()) @db.Timestamptz
-  reservation   Reservation @relation(fields: [reservationId], references: [id], onDelete: Cascade)
+  tokenHash     String        @unique
+  status        QRStatus      @default(ACTIVE)
+  expiresAt     DateTime      @db.Timestamptz
+  usedAt        DateTime?     @db.Timestamptz
+  createdAt     DateTime      @default(now()) @db.Timestamptz
+  reservation   Reservation   @relation(fields: [reservationId], references: [id], onDelete: Cascade)
   scans         QRScanEvent[]
 
   @@index([reservationId])
 }
 
 model QRScanEvent {
-  id        String      @id @default(cuid())
-  tokenId   String?
+  id          String       @id @default(cuid())
+  tokenId     String?
   scannedById String?
   facilityId  String?
-  outcome   String      // OK | INVALID | EXPIRED | USED | WRONG_FACILITY | BAD_STATUS
-  createdAt DateTime    @default(now()) @db.Timestamptz
-  token     QRCodeToken? @relation(fields: [tokenId], references: [id])
+  outcome     String // OK | INVALID | EXPIRED | USED | WRONG_FACILITY | BAD_STATUS
+  createdAt   DateTime     @default(now()) @db.Timestamptz
+  token       QRCodeToken? @relation(fields: [tokenId], references: [id])
 
   @@index([tokenId])
 }
@@ -595,52 +600,52 @@ model QRScanEvent {
 // ───────────────────── Payments ─────────────────────
 
 model PaymentProvider {
-  id        String    @id // "mock" | "chapa" | "telebirr"
-  name      String
-  enabled   Boolean   @default(false)
-  isLive    Boolean   @default(false) // false for mock — never presented as live
-  payments  Payment[]
+  id       String    @id // "mock" | "chapa" | "telebirr"
+  name     String
+  enabled  Boolean   @default(false)
+  isLive   Boolean   @default(false) // false for mock — never presented as live
+  payments Payment[]
 }
 
 model Payment {
-  id             String         @id @default(cuid())
-  reference      String         @unique // our tx_ref sent to the provider
-  idempotencyKey String         @unique
-  reservationId  String
-  extensionId    String?
-  providerId     String
-  purpose        PaymentPurpose
-  status         PaymentStatus  @default(INITIATED)
-  amountCents    Int
-  currency       String         @default("ETB")
+  id                String                @id @default(cuid())
+  reference         String                @unique // our tx_ref sent to the provider
+  idempotencyKey    String                @unique
+  reservationId     String
+  extensionId       String?
+  providerId        String
+  purpose           PaymentPurpose
+  status            PaymentStatus         @default(INITIATED)
+  amountCents       Int
+  currency          String                @default("ETB")
   providerReference String?
-  checkoutUrl    String?
-  failureReason  String?
-  paidAt         DateTime?      @db.Timestamptz
-  expiresAt      DateTime?      @db.Timestamptz
-  createdAt      DateTime       @default(now()) @db.Timestamptz
-  updatedAt      DateTime       @updatedAt @db.Timestamptz
-  reservation    Reservation    @relation(fields: [reservationId], references: [id])
-  extension      ReservationExtension? @relation(fields: [extensionId], references: [id])
-  provider       PaymentProvider @relation(fields: [providerId], references: [id])
-  refunds        Refund[]
-  webhooks       PaymentWebhook[]
+  checkoutUrl       String?
+  failureReason     String?
+  paidAt            DateTime?             @db.Timestamptz
+  expiresAt         DateTime?             @db.Timestamptz
+  createdAt         DateTime              @default(now()) @db.Timestamptz
+  updatedAt         DateTime              @updatedAt @db.Timestamptz
+  reservation       Reservation           @relation(fields: [reservationId], references: [id])
+  extension         ReservationExtension? @relation(fields: [extensionId], references: [id])
+  provider          PaymentProvider       @relation(fields: [providerId], references: [id])
+  refunds           Refund[]
+  webhooks          PaymentWebhook[]
 
   @@index([reservationId])
   @@index([status, createdAt])
 }
 
 model Refund {
-  id          String       @id @default(cuid())
-  reference   String       @unique
-  paymentId   String
-  amountCents Int
-  status      RefundStatus @default(PENDING)
-  reason      String?
+  id                String       @id @default(cuid())
+  reference         String       @unique
+  paymentId         String
+  amountCents       Int
+  status            RefundStatus @default(PENDING)
+  reason            String?
   providerReference String?
-  createdAt   DateTime     @default(now()) @db.Timestamptz
-  processedAt DateTime?    @db.Timestamptz
-  payment     Payment      @relation(fields: [paymentId], references: [id])
+  createdAt         DateTime     @default(now()) @db.Timestamptz
+  processedAt       DateTime?    @db.Timestamptz
+  payment           Payment      @relation(fields: [paymentId], references: [id])
 
   @@index([paymentId])
 }
@@ -667,7 +672,7 @@ model FinancialTransaction {
   reservationId String
   facilityId    String
   type          TransactionType
-  amountCents   Int             // signed: refunds are negative
+  amountCents   Int // signed: refunds are negative
   paymentId     String?
   refundId      String?
   createdAt     DateTime        @default(now()) @db.Timestamptz
@@ -713,16 +718,16 @@ model Review {
 }
 
 model AuditLog {
-  id         String   @id @default(cuid())
+  id         String    @id @default(cuid())
   actorId    String?
   actorRole  UserRole?
-  action     String   // e.g. auth.login, reservation.transition, facility.approve
+  action     String // e.g. auth.login, reservation.transition, facility.approve
   entityType String?
   entityId   String?
   metadata   Json?
   ip         String?
-  createdAt  DateTime @default(now()) @db.Timestamptz
-  actor      User?    @relation(fields: [actorId], references: [id])
+  createdAt  DateTime  @default(now()) @db.Timestamptz
+  actor      User?     @relation(fields: [actorId], references: [id])
 
   @@index([entityType, entityId])
   @@index([actorId, createdAt])
@@ -762,4 +767,24 @@ model Landmark {
   createdAt    DateTime @default(now()) @db.Timestamptz
 
   @@index([name])
+}
+
+enum AuthTokenPurpose {
+  PASSWORD_RESET
+  EMAIL_VERIFY
+  PHONE_VERIFY
+}
+
+/// One-time secrets sent to a user (reset link, verification code). Only the SHA-256 hash is stored.
+model AuthToken {
+  id        String           @id @default(cuid())
+  userId    String
+  purpose   AuthTokenPurpose
+  tokenHash String           @unique
+  expiresAt DateTime         @db.Timestamptz
+  usedAt    DateTime?        @db.Timestamptz
+  createdAt DateTime         @default(now()) @db.Timestamptz
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, purpose])
 }

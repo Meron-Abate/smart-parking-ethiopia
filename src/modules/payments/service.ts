@@ -5,6 +5,7 @@ import { env } from "@/platform/env";
 import { AppError } from "@/platform/errors";
 import { audit } from "@/modules/audit/service";
 import { applyReservationAction } from "@/modules/reservations/transitions";
+import { notifyBookingConfirmed, notifyExtensionConfirmed, notifyLatePaymentRefunded, notifyPaymentDeclined } from "@/modules/notifications/events";
 import { activeProvider, getProvider } from "./registry";
 
 type Tx = Prisma.TransactionClient;
@@ -84,6 +85,8 @@ export async function initiatePayment(
       if (extensionId) await tx.reservationExtension.updateMany({ where: { id: extensionId, status: "PENDING_PAYMENT" }, data: { status: "CONFIRMED", holdExpiresAt: null } });
       else await tx.reservation.update({ where: { id: r.id }, data: { ...applyReservationAction(r.status, "confirm"), holdExpiresAt: null } });
     });
+    if (extensionId) await notifyExtensionConfirmed(r.id);
+    else await notifyBookingConfirmed(r.id);
     return { payment: null, confirmedWithoutPayment: true };
   }
 
@@ -148,7 +151,8 @@ export async function settlePayment(paymentId: string, now: Date = new Date()): 
     return (await db.payment.findUnique({ where: { id: p.id } }))!;
   }
   if (v.status === "failed") {
-    await db.payment.updateMany({ where: { id: p.id, status: { in: [...LIVE] } }, data: { status: "FAILED", failureReason: "Declined by provider" } });
+    const failed = await db.payment.updateMany({ where: { id: p.id, status: { in: [...LIVE] } }, data: { status: "FAILED", failureReason: "Declined by provider" } });
+    if (failed.count > 0) await notifyPaymentDeclined(p.reservationId, p.purpose);
     return (await db.payment.findUnique({ where: { id: p.id } }))!;
   }
   if (v.amountCents !== p.amountCents || v.currency !== p.currency) {
@@ -158,11 +162,11 @@ export async function settlePayment(paymentId: string, now: Date = new Date()): 
     return (await db.payment.findUnique({ where: { id: p.id } }))!;
   }
 
-  const needsRefund = await db.$transaction(async (tx) => {
+  const outcome = await db.$transaction(async (tx): Promise<"none" | "applied" | "late"> => {
     // Reservation first (same order as cancel/extend), so a concurrent cancel can't be overwritten by a stale "confirm".
     await tx.$executeRaw`SELECT id FROM "Reservation" WHERE id = ${p.reservationId} FOR UPDATE`;
     const claimed = await tx.payment.updateMany({ where: { id: p.id, status: { in: [...LIVE] } }, data: { status: "SUCCEEDED", paidAt: now, providerReference: v.providerReference ?? p.providerReference } });
-    if (claimed.count === 0) return false; // a concurrent settle won
+    if (claimed.count === 0) return "none"; // a concurrent settle won
     await ledger(tx, { reservationId: p.reservationId, facilityId: p.reservation.facilityId, type: p.purpose === "EXTENSION" ? "EXTENSION" : "DEPOSIT", amountCents: p.amountCents, paymentId: p.id });
 
     let applied = false;
@@ -182,12 +186,17 @@ export async function settlePayment(paymentId: string, now: Date = new Date()): 
     if (!applied) {
       // Paid too late (hold expired, booking cancelled...). The money is real, the booking is not: refund in full.
       await tx.payment.update({ where: { id: p.id }, data: { status: "REFUND_REQUIRED", failureReason: "Paid after the booking could no longer be honoured" } });
-      return true;
+      return "late";
     }
-    return false;
+    return "applied";
   });
 
-  if (needsRefund) {
+  if (outcome === "applied") {
+    if (p.purpose === "EXTENSION") await notifyExtensionConfirmed(p.reservationId);
+    else await notifyBookingConfirmed(p.reservationId);
+  }
+  if (outcome === "late") {
+    await notifyLatePaymentRefunded(p.reservationId, p.amountCents);
     await audit({ action: "payment.late", entityType: "Payment", entityId: p.id, metadata: { amountCents: p.amountCents } });
     await issueRefund(p.id, p.amountCents, "Payment arrived after the booking expired or was cancelled", now);
   }

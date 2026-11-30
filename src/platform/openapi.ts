@@ -5,7 +5,7 @@
  */
 import { z } from "zod";
 import { SESSION_COOKIE } from "@/modules/auth/session";
-import { loginSchema, registerSchema } from "@/modules/auth/schemas";
+import { changePasswordSchema, forgotPasswordSchema, loginSchema, registerSchema, resetPasswordSchema } from "@/modules/auth/schemas";
 import { arrivalKey, checkInSchema, checkOutPreviewSchema, checkOutSchema, facilityQuery, lookupQuery } from "@/modules/checkin/schemas";
 import { destinationSearchQuery, discoverQuery } from "@/modules/discovery/schemas";
 import {
@@ -40,6 +40,11 @@ export const ENDPOINTS: Endpoint[] = [
   { method: "post", path: "/api/auth/login", tag: "Auth", summary: "Sign in (email or Ethiopian mobile + password); sets the session cookie", who: "public", body: loginSchema },
   { method: "post", path: "/api/auth/logout", tag: "Auth", summary: "Sign out", who: "public" },
   { method: "get", path: "/api/auth/me", tag: "Auth", summary: "The signed-in user", who: "signed-in" },
+  { method: "post", path: "/api/auth/password/forgot", tag: "Auth", summary: "Email a one-time reset link (same answer whether or not the account exists)", who: "public", body: forgotPasswordSchema },
+  { method: "post", path: "/api/auth/password/reset", tag: "Auth", summary: "Set a new password with the link's token; signs out every device", who: "public", body: resetPasswordSchema },
+  { method: "post", path: "/api/auth/password/change", tag: "Auth", summary: "Change my password (current one required); signs out my other devices", who: "signed-in", body: changePasswordSchema },
+  { method: "get", path: "/api/notifications", tag: "Notifications", summary: "My notifications, newest first (before = cursor) with the unread count", who: "signed-in", query: z.object({ before: z.string().optional(), limit: z.coerce.number().int().min(1).max(100).optional() }) },
+  { method: "post", path: "/api/notifications/read", tag: "Notifications", summary: "Mark some (ids) or all of my notifications read", who: "signed-in", body: z.object({ ids: z.array(z.string()).max(200).optional() }) },
   { method: "post", path: "/api/organizations", tag: "Auth", summary: "Sign up as a parking operator (creates a facility admin + organization)", who: "public", body: organizationRegisterSchema, status: 201 },
 
   // discovery

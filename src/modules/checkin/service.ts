@@ -26,6 +26,7 @@ import { lockReservation } from "@/modules/reservations/service";
 import { applyReservationAction } from "@/modules/reservations/transitions";
 import { ledger, paidNet, refundReservation } from "@/modules/payments/service";
 import { hashEntryCode, looksLikeEntryCode, newEntryCode } from "./token";
+import { notifyCheckedIn, notifyCheckedOut } from "@/modules/notifications/events";
 
 type Tx = Prisma.TransactionClient;
 export interface StaffActor { id: string; role: string }
@@ -180,6 +181,7 @@ export async function checkIn(actor: StaffActor, input: { facilityId: string; co
     });
     await recordScan(actor, input.facilityId, first.tokenId, "OK");
     await audit({ action: "session.check_in", actorId: actor.id, entityType: "Reservation", entityId: reservationId, metadata: { sessionId: session.id, via: first.tokenId ? "qr" : "reference" } });
+    await notifyCheckedIn(reservationId, first.reservation.space?.label ?? null);
     return { sessionId: session.id, reservationId, reference: first.reservation.reference, checkInAt: session.checkInAt.toISOString(), space: first.reservation.space?.label ?? null };
   } catch (e) {
     if (failed.outcome) await recordScan(actor, input.facilityId, first.tokenId, failed.outcome);
@@ -289,6 +291,7 @@ export async function checkOut(actor: StaffActor, input: { facilityId: string; s
     action: "session.check_out", actorId: actor.id, entityType: "Reservation", entityId: reservationId,
     metadata: { sessionId: result.sessionId, receiptNumber: result.receiptNumber, finalFeeCents: result.finalFeeCents, collectedCents: result.balanceDueCents, refundedCents, overstayMinutes: result.overstayMinutes },
   });
+  await notifyCheckedOut(reservationId, result.receiptNumber, result.finalFeeCents, result.balanceDueCents, refundedCents);
   return { ...result, refundedCents };
 }
 

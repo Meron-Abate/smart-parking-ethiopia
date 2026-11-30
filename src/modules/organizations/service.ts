@@ -38,6 +38,7 @@ export async function registerOrganization(input: OrganizationRegistration, ip?:
       email: user.email,
       phone: user.phone,
       role: user.role,
+      mustChangePassword: user.mustChangePassword,
       status: user.status,
       fullName: user.profile?.fullName ?? null,
     };

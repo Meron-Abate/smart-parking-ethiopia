@@ -83,6 +83,10 @@ export function route<
       if (opts.roles) {
         user = await getCurrentUser();
         if (!user) throw unauthenticated();
+        // a temporary password is known to whoever created the account: only the auth endpoints work until it's replaced
+        if (user.mustChangePassword && !req.nextUrl.pathname.startsWith("/api/auth/")) {
+          throw new AppError("FORBIDDEN", "Choose your own password first (Account page).", { mustChangePassword: true });
+        }
         if (opts.roles.length > 0 && !opts.roles.includes(user.role)) throw forbidden();
       }
 
