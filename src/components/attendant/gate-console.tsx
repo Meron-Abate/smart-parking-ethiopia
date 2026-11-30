@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/field";
-import { FormMessage, Select } from "@/components/ui/misc";
+import { EmptyState, FormMessage, Select, StatCard } from "@/components/ui/misc";
+import { AlarmClock, CalendarClock, Car, LogOut, ScanLine, Search } from "lucide-react";
 import { api, ApiError } from "@/lib/api-client";
 import { fmtAddis } from "@/lib/addis-time";
 import { formatETB } from "@/platform/money";
@@ -57,7 +58,7 @@ export function GateConsole({ facilities }: { facilities: Facility[] }) {
   }, [load]);
 
   if (facilities.length === 0) {
-    return <p className="rounded-lg border border-border bg-card p-4">You are not assigned to any approved car park yet. Ask the facility admin to add you as staff.</p>;
+    return <EmptyState icon={<ScanLine />} title="No car park yet">You are not assigned to any approved car park. Ask the facility admin to add you as staff.</EmptyState>;
   }
 
   return (
@@ -70,26 +71,32 @@ export function GateConsole({ facilities }: { facilities: Facility[] }) {
           </Select>
         </div>
       )}
-      {facilities.length === 1 && <p className="text-sm text-muted-foreground">{facilities[0]!.name} · {facilities[0]!.address}</p>}
+      {facilities.length === 1 && <p className="text-muted-foreground"><span className="font-semibold text-foreground">{facilities[0]!.name}</span> · {facilities[0]!.address}</p>}
       <FormMessage error={loadErr} />
+
+      <div className="grid gap-4 sm:grid-cols-3">
+        <StatCard label="Expected today" value={overview?.arrivals.length ?? "–"} icon={<CalendarClock />} tone="primary" />
+        <StatCard label="Parked now" value={overview?.sessions.length ?? "–"} icon={<Car />} tone="accent" />
+        <StatCard label="Overdue" value={overview?.sessions.filter((x) => x.overdue).length ?? "–"} icon={<AlarmClock />} tone={overview?.sessions.some((x) => x.overdue) ? "danger" : "default"} hint="Past their booked time" />
+      </div>
 
       <div className="grid gap-6 lg:grid-cols-2">
         <CheckInPanel key={`in-${facilityId}`} facilityId={facilityId} onDone={load} />
         <ParkedPanel key={`out-${facilityId}`} facilityId={facilityId} parked={overview?.sessions ?? null} onDone={load} />
       </div>
 
-      <section aria-labelledby="arrivals-h" className="rounded-lg border border-border bg-card p-4">
-        <h2 id="arrivals-h" className="font-semibold">Expected today {overview && <span className="text-muted-foreground">({overview.arrivals.length})</span>}</h2>
+      <section aria-labelledby="arrivals-h" className="rounded-2xl border border-border/80 bg-card p-5 shadow-[var(--shadow-card)]">
+        <h2 id="arrivals-h" className="flex items-center gap-2 text-lg font-bold"><span className="grid size-8 place-items-center rounded-lg bg-muted text-muted-foreground"><CalendarClock aria-hidden className="size-4" /></span> Expected today</h2>
         {!overview ? <p className="mt-2 text-sm text-muted-foreground">Loading…</p> : overview.arrivals.length === 0 ? (
           <p className="mt-2 text-sm text-muted-foreground">No more confirmed arrivals today.</p>
         ) : (
-          <ul className="mt-2 divide-y divide-border">
+          <ul className="mt-3 divide-y divide-border/70">
             {overview.arrivals.map((a) => (
-              <li key={a.reservationId} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+              <li key={a.reservationId} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
                 <span>
-                  <strong className="font-mono">{a.plateNumber}</strong> · {vehicleText(a.vehicle)} · {fmtAddis(a.startAt)}
+                  <span className="rounded-md bg-muted px-2 py-0.5 font-mono font-bold">{a.plateNumber}</span> {vehicleText(a.vehicle)} <span className="text-muted-foreground">· {fmtAddis(a.startAt)}</span>
                   {a.space && <> · space {a.space}</>}
-                  {a.late && <span className="ml-2 rounded bg-red-100 px-1.5 text-red-900">window closed</span>}
+                  {a.late && <span className="ml-2 rounded-full bg-red-50 px-2 py-0.5 text-xs font-semibold text-red-800 ring-1 ring-red-600/20">window closed</span>}
                 </span>
                 <span className="font-mono text-muted-foreground">{a.reference}</span>
               </li>
@@ -147,14 +154,17 @@ function CheckInPanel({ facilityId, onDone }: { facilityId: string; onDone: () =
 
   const b = preview?.booking;
   return (
-    <section aria-labelledby="checkin-h" className="rounded-lg border border-border bg-card p-4">
-      <h2 id="checkin-h" className="font-semibold">Check a car in</h2>
-      <form className="mt-2 flex gap-2" onSubmit={(e) => { e.preventDefault(); identify(); }}>
+    <section aria-labelledby="checkin-h" className="rounded-2xl border border-border/80 bg-card p-5 shadow-[var(--shadow-card)]">
+      <h2 id="checkin-h" className="flex items-center gap-2 text-lg font-bold"><span className="grid size-8 place-items-center rounded-lg bg-primary-soft text-primary"><ScanLine aria-hidden className="size-4" /></span> Check a car in</h2>
+      <form className="mt-4 flex gap-2" onSubmit={(e) => { e.preventDefault(); identify(); }}>
         <label htmlFor="gate-code" className="sr-only">Entry code or booking reference</label>
-        <Input id="gate-code" value={code} onChange={(e) => setCode(e.target.value)} placeholder="Scan the QR, or type the reference (SP-…)" autoComplete="off" autoFocus />
-        <Button type="submit" disabled={busy || code.trim().length < 3}>Find</Button>
+        <div className="relative flex-1">
+          <Search aria-hidden className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input id="gate-code" className="min-h-12 pl-10 font-mono" value={code} onChange={(e) => setCode(e.target.value)} placeholder="Scan the QR, or type SP-…" autoComplete="off" autoFocus />
+        </div>
+        <Button type="submit" size="lg" disabled={busy || code.trim().length < 3}>Find</Button>
       </form>
-      {canScan && !scanning && <Button type="button" variant="outline" className="mt-2" onClick={() => setScanning(true)}>Scan with camera</Button>}
+      {canScan && !scanning && <Button type="button" variant="outline" className="mt-3" onClick={() => setScanning(true)}><ScanLine aria-hidden /> Scan with camera</Button>}
       {scanning && (
         <CameraScanner
           onResult={(text) => { setScanning(false); setCode(text); identify(text); }}
@@ -162,10 +172,10 @@ function CheckInPanel({ facilityId, onDone }: { facilityId: string; onDone: () =
         />
       )}
 
-      {preview && !b && <p role="alert" className="mt-3 rounded-md bg-red-50 p-3 text-sm text-red-900">{preview.problem}</p>}
+      {preview && !b && <div className="mt-4"><FormMessage error={preview.problem} /></div>}
       {b && (
-        <div className={`mt-3 rounded-md border p-3 text-sm ${preview!.canCheckIn ? "border-emerald-300 bg-emerald-50" : "border-red-300 bg-red-50"}`}>
-          <p className="text-lg"><strong className="font-mono">{b.plateNumber}</strong> · {vehicleText(b.vehicle)}</p>
+        <div className={`mt-4 rounded-xl border p-4 text-sm ${preview!.canCheckIn ? "border-emerald-200 bg-emerald-50/70" : "border-red-200 bg-red-50/70"}`}>
+          <p className="flex flex-wrap items-center gap-2 text-lg"><span className="rounded-md bg-white px-2 py-0.5 font-mono font-bold shadow-sm ring-1 ring-border">{b.plateNumber}</span> {vehicleText(b.vehicle)}</p>
           <p>{b.reference}{b.driverName ? ` · ${b.driverName}` : ""}{b.space ? ` · space ${b.space}` : ""}</p>
           <p>Booked {fmtAddis(b.startAt)} – {fmtAddis(b.endAt)}</p>
           {preview!.problem && <p role="alert" className="mt-2 font-medium text-red-900">{preview!.problem}</p>}
@@ -225,16 +235,16 @@ function ParkedPanel({ facilityId, parked, onDone }: { facilityId: string; parke
   const needle = filter.replace(/\s+/g, "").toUpperCase();
   const shown = (parked ?? []).filter((p) => !needle || p.plateNumber.includes(needle) || p.reference.includes(needle));
   return (
-    <section aria-labelledby="parked-h" className="rounded-lg border border-border bg-card p-4">
-      <h2 id="parked-h" className="font-semibold">Parked now {parked && <span className="text-muted-foreground">({parked.length})</span>}</h2>
+    <section aria-labelledby="parked-h" className="rounded-2xl border border-border/80 bg-card p-5 shadow-[var(--shadow-card)]">
+      <h2 id="parked-h" className="flex items-center gap-2 text-lg font-bold"><span className="grid size-8 place-items-center rounded-lg bg-amber-50 text-amber-700"><LogOut aria-hidden className="size-4" /></span> Parked now {parked && <span className="text-muted-foreground">({parked.length})</span>}</h2>
 
       {bill && (
-        <div className="mt-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm" aria-live="polite">
+        <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50/70 p-4 text-sm" aria-live="polite">
           <p className="text-lg"><strong className="font-mono">{bill.plateNumber}</strong> · {bill.reference}</p>
           <p>In {fmtAddis(bill.checkInAt)} ({hm(bill.actualMinutes)}). Booked until {fmtAddis(bill.bookedEndAt)}.</p>
           {bill.overstayMinutes > 0 && <p className="font-medium">Stayed {hm(bill.overstayMinutes)} past the booking: charged as extra time.</p>}
           <p>Total {formatETB(bill.finalFeeCents)} · already paid {formatETB(bill.paidCents)}</p>
-          <p className="mt-1 text-xl font-semibold">{bill.balanceDueCents > 0 ? `Collect ${formatETB(bill.balanceDueCents)}` : "Nothing to collect"}</p>
+          <p className="mt-2 text-2xl font-bold tracking-tight text-amber-950">{bill.balanceDueCents > 0 ? `Collect ${formatETB(bill.balanceDueCents)}` : "Nothing to collect"}</p>
           {bill.refundDueCents > 0 && <p>{formatETB(bill.refundDueCents)} will be refunded to the driver automatically.</p>}
           <div className="mt-2 flex gap-2">
             <Button type="button" disabled={busy} onClick={finish}>{bill.balanceDueCents > 0 ? `Collected ${formatETB(bill.balanceDueCents)}: check out` : "Check out"}</Button>
@@ -243,7 +253,7 @@ function ParkedPanel({ facilityId, parked, onDone }: { facilityId: string; parke
         </div>
       )}
       {receipt && (
-        <p role="status" className="mt-2 rounded-md bg-emerald-50 p-3 text-sm text-emerald-900">
+        <p role="status" className="mt-4 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-900 ring-1 ring-emerald-200">
           {receipt.plateNumber} checked out. Receipt <strong>{receipt.receiptNumber}</strong>, total {formatETB(receipt.finalFeeCents)}
           {receipt.balanceDueCents > 0 ? `, ${formatETB(receipt.balanceDueCents)} collected.` : "."}
         </p>
@@ -259,14 +269,14 @@ function ParkedPanel({ facilityId, parked, onDone }: { facilityId: string; parke
       {!parked ? <p className="mt-2 text-sm text-muted-foreground">Loading…</p> : shown.length === 0 ? (
         <p className="mt-2 text-sm text-muted-foreground">{parked.length === 0 ? "No cars checked in." : "No match."}</p>
       ) : (
-        <ul className="mt-2 divide-y divide-border">
+        <ul className="mt-3 divide-y divide-border/70">
           {shown.map((p) => (
-            <li key={p.sessionId} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+            <li key={p.sessionId} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
               <span>
-                <strong className="font-mono">{p.plateNumber}</strong>{p.space && <> · space {p.space}</>} · until {fmtAddis(p.bookedEndAt)}
-                {p.overdue && <span className="ml-2 rounded bg-red-100 px-1.5 text-red-900">overdue</span>}
+                <span className="rounded-md bg-muted px-2 py-0.5 font-mono font-bold">{p.plateNumber}</span>{p.space && <> · space {p.space}</>} <span className="text-muted-foreground">· until {fmtAddis(p.bookedEndAt)}</span>
+                {p.overdue && <span className="ml-2 rounded-full bg-red-50 px-2 py-0.5 text-xs font-semibold text-red-800 ring-1 ring-red-600/20">overdue</span>}
               </span>
-              <Button type="button" variant="outline" disabled={busy} onClick={() => quote(p.sessionId)}>Check out</Button>
+              <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => quote(p.sessionId)}>Check out</Button>
             </li>
           ))}
         </ul>

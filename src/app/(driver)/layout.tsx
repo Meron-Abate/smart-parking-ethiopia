@@ -2,13 +2,12 @@ import { AppShell, type NavItem } from "@/components/app-shell";
 import { requirePageRole } from "@/modules/auth/current-user";
 
 const nav: NavItem[] = [
-  { label: "Overview", href: "/dashboard", ready: true },
-  { label: "Search parking", href: "/search", ready: true },
-  { label: "My bookings", href: "/bookings", ready: true },
-  { label: "Active parking", href: "/active", ready: false, phase: "Phase 6" },
-  { label: "My vehicles", href: "/vehicles", ready: true },
-  { label: "Payments", href: "/payments", ready: false, phase: "Phase 5" },
-  { label: "Notifications", href: "/notifications", ready: false, phase: "Phase 8" },
+  { label: "Overview", href: "/dashboard", icon: "dashboard", ready: true },
+  { label: "Find parking", href: "/search", icon: "search", ready: true },
+  { label: "My bookings", href: "/bookings", icon: "bookings", ready: true },
+  { label: "My vehicles", href: "/vehicles", icon: "vehicles", ready: true },
+  { label: "Payments", href: "/payments", icon: "payments", ready: false },
+  { label: "Notifications", href: "/notifications", icon: "bell", ready: false },
 ];
 
 export default async function DriverLayout({ children }: { children: React.ReactNode }) {

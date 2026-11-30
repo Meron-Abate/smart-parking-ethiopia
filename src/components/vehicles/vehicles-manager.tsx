@@ -75,11 +75,11 @@ export function VehicleList({ vehicles }: { vehicles: VehicleRow[] }) {
   if (vehicles.length === 0) return <p className="text-sm text-muted-foreground">No vehicles yet. Add one to make a reservation.</p>;
   return (
     <>
-      <ul className="divide-y divide-border rounded-md border border-border bg-card">
+      <ul className="divide-y divide-border/70 overflow-hidden rounded-2xl border border-border/80 bg-card shadow-[var(--shadow-card)]">
         {vehicles.map((v) => (
-          <li key={v.id} className="flex items-center justify-between gap-3 p-3">
+          <li key={v.id} className="flex items-center justify-between gap-3 p-4">
             <div>
-              <p className="font-medium">{v.plateNumber}{v.isDefault && <span className="ml-2 text-xs text-muted-foreground">(default)</span>}</p>
+              <p className="flex items-center gap-2"><span className="rounded-md bg-muted px-2 py-0.5 font-mono font-bold">{v.plateNumber}</span>{v.isDefault && <span className="rounded-full bg-primary-soft px-2 py-0.5 text-xs font-semibold text-primary-hover">Default</span>}</p>
               <p className="text-sm text-muted-foreground">{[label(v.type), v.make, v.model].filter(Boolean).join(" · ")}</p>
             </div>
             <Button type="button" variant="outline" onClick={() => remove(v.id)} aria-label={`Remove ${v.plateNumber}`}>Remove</Button>

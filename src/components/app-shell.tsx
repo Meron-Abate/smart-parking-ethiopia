@@ -1,57 +1,55 @@
 import Link from "next/link";
+import { Sparkles } from "lucide-react";
 import type { PublicUser } from "@/modules/auth/service";
 import { LogoutButton } from "./logout-button";
+import { SidebarNav, type NavItem } from "./sidebar-nav";
+import { BrandMark } from "./brand";
+import { EmptyState } from "./ui/misc";
 import { t } from "@/i18n";
 
-export interface NavItem {
-  label: string;
-  href: string;
-  /** false = planned section; rendered as inert text, never a dead link. */
-  ready: boolean;
-  phase?: string;
-}
+export type { NavItem } from "./sidebar-nav";
 
-export function AppShell({
-  area,
-  user,
-  nav,
-  children,
-}: {
-  area: string;
-  user: PublicUser;
-  nav: NavItem[];
-  children: React.ReactNode;
-}) {
+const ROLE_LABEL: Record<string, string> = { DRIVER: "Driver", ATTENDANT: "Attendant", FACILITY_ADMIN: "Facility admin", SUPER_ADMIN: "Platform admin" };
+
+const initials = (s: string) =>
+  s.split(/[\s@.]+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("") || "?";
+
+export function AppShell({ area, user, nav, children }: { area: string; user: PublicUser; nav: NavItem[]; children: React.ReactNode }) {
+  const name = user.fullName ?? user.email ?? user.phone ?? "";
   return (
-    <div className="min-h-screen md:grid md:grid-cols-[15rem_1fr]">
-      <aside className="border-b border-border bg-card p-4 md:border-b-0 md:border-r">
-        <p className="font-semibold">{t("brand")}</p>
-        <p className="text-sm text-muted-foreground">{area}</p>
-        <nav aria-label={`${area} navigation`} className="mt-4">
-          <ul className="flex gap-1 overflow-x-auto md:flex-col">
-            {nav.map((n) => (
-              <li key={n.label} className="shrink-0">
-                {n.ready ? (
-                  <Link href={n.href} className="block rounded-md px-3 py-2.5 text-sm hover:bg-muted">
-                    {n.label}
-                  </Link>
-                ) : (
-                  <span className="block px-3 py-2.5 text-sm text-muted-foreground" aria-disabled="true">
-                    {n.label}
-                    {n.phase && <span className="ml-1 text-xs">({n.phase})</span>}
-                  </span>
-                )}
-              </li>
-            ))}
-          </ul>
-        </nav>
+    <div className="min-h-screen md:grid md:grid-cols-[16.5rem_1fr]">
+      <aside className="bg-brand-pattern text-white md:sticky md:top-0 md:flex md:h-screen md:flex-col">
+        <div className="flex items-center justify-between gap-3 px-4 pb-3 pt-4 md:block md:px-5 md:pt-6">
+          <Link href="/" className="flex items-center gap-3">
+            <BrandMark />
+            <span className="leading-tight">
+              <span className="block text-[15px] font-bold tracking-tight">{t("brand")}</span>
+              <span className="block text-xs font-medium uppercase tracking-[0.14em] text-brand-200/80">{area}</span>
+            </span>
+          </Link>
+        </div>
+        <div className="px-3 pb-3 md:mt-4 md:flex-1 md:px-3">
+          <SidebarNav nav={nav} label={`${area} navigation`} />
+        </div>
+        <div className="hidden border-t border-white/10 p-4 md:block">
+          <div className="flex items-center gap-3">
+            <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-full bg-accent text-sm font-bold text-accent-foreground">{initials(name)}</span>
+            <span className="min-w-0 leading-tight">
+              <span className="block truncate text-sm font-semibold">{name}</span>
+              <span className="block text-xs text-brand-200/80">{ROLE_LABEL[user.role] ?? user.role}</span>
+            </span>
+          </div>
+        </div>
       </aside>
-      <div>
-        <header className="flex items-center justify-between border-b border-border bg-card px-4 py-3">
-          <span className="text-sm text-muted-foreground">{user.fullName ?? user.email ?? user.phone}</span>
+      <div className="min-w-0">
+        <header className="sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-border/70 bg-background/80 px-4 py-3 backdrop-blur md:px-8">
+          <span className="text-sm text-muted-foreground md:hidden">{name}</span>
+          <span className="hidden text-sm text-muted-foreground md:block">
+            Signed in as <span className="font-medium text-foreground">{name}</span>
+          </span>
           <LogoutButton />
         </header>
-        <main className="mx-auto max-w-5xl p-4 md:p-8">{children}</main>
+        <main className="mx-auto max-w-6xl px-4 py-6 md:px-8 md:py-10">{children}</main>
       </div>
     </div>
   );
@@ -59,9 +57,9 @@ export function AppShell({
 
 export function PhasePlaceholder({ title, phase }: { title: string; phase: string }) {
   return (
-    <section>
-      <h1 className="text-2xl font-semibold">{title}</h1>
-      <p className="mt-2 text-muted-foreground">{t("phase.placeholder", { phase })}</p>
+    <section className="space-y-4">
+      <h1 className="text-2xl font-bold tracking-tight">{title}</h1>
+      <EmptyState icon={<Sparkles />} title="Coming soon">{t("phase.placeholder", { phase })}</EmptyState>
     </section>
   );
 }

@@ -8,6 +8,7 @@ import { z } from "zod";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/field";
+import { FormMessage } from "@/components/ui/misc";
 import { passwordSchema } from "@/modules/auth/schemas";
 import { HOME_BY_ROLE } from "@/modules/rbac/policy";
 import { t } from "@/i18n";
@@ -56,7 +57,10 @@ export function AuthForm({ mode }: { mode: Mode }) {
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
-      <h1 className="text-2xl font-semibold">{t(mode === "login" ? "auth.login.title" : "auth.register.title")}</h1>
+      <div>
+        <h1 className="text-2xl font-bold tracking-tight">{t(mode === "login" ? "auth.login.title" : "auth.register.title")}</h1>
+        <p className="mt-1 text-sm text-muted-foreground">{mode === "login" ? "Use the email or phone number you registered with." : "It takes less than a minute."}</p>
+      </div>
       {mode === "register" ? (
         <>
           <Field id="fullName" label={t("auth.fullName")} error={e("fullName")}>
@@ -77,23 +81,19 @@ export function AuthForm({ mode }: { mode: Mode }) {
       <Field id="password" label={t("auth.password")} error={e("password")}>
         <Input id="password" type="password" autoComplete={mode === "login" ? "current-password" : "new-password"} {...register("password")} />
       </Field>
-      {serverError && (
-        <p role="alert" className="text-sm text-danger">
-          {serverError}
-        </p>
-      )}
-      <Button type="submit" className="w-full" disabled={isSubmitting}>
+      <FormMessage error={serverError} />
+      <Button type="submit" size="lg" className="w-full" disabled={isSubmitting}>
         {t(mode === "login" ? "auth.submit.login" : "auth.submit.register")}
       </Button>
-      <p className="text-sm text-muted-foreground">
+      <p className="border-t border-border/70 pt-4 text-sm text-muted-foreground">
         {mode === "login" ? (
           <>
-            New here? <Link className="underline" href="/register">Create an account</Link>. Run a parking facility?{" "}
-            <Link className="underline" href="/register-facility">List your parking</Link>
+            New here? <Link className="font-semibold text-primary hover:underline" href="/register">Create an account</Link>. Run a parking facility?{" "}
+            <Link className="font-semibold text-primary hover:underline" href="/register-facility">List your parking</Link>
           </>
         ) : (
           <>
-            Already registered? <Link className="underline" href="/login">Sign in</Link>
+            Already registered? <Link className="font-semibold text-primary hover:underline" href="/login">Sign in</Link>
           </>
         )}
       </p>

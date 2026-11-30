@@ -1,5 +1,6 @@
 "use client";
 
+import { MapPin, SquareParking } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 
 export interface PlaceOption {
@@ -86,6 +87,7 @@ export function DestinationSearch({
   const showPanel = open && text.trim().length >= 2 && state !== "idle";
   return (
     <div className="relative">
+      <MapPin aria-hidden className="pointer-events-none absolute left-4 top-1/2 size-5 -translate-y-1/2 text-primary" />
       <input
         id={id}
         role="combobox"
@@ -105,10 +107,10 @@ export function DestinationSearch({
         onFocus={() => setOpen(true)}
         onBlur={() => setTimeout(() => setOpen(false), 150)}
         onKeyDown={onKey}
-        className="w-full min-h-12 rounded-md border border-border bg-card px-3 text-base placeholder:text-muted-foreground"
+        className="w-full min-h-14 rounded-xl border border-border bg-card pl-12 pr-4 text-base shadow-[var(--shadow-card)] transition placeholder:text-muted-foreground/80 focus:border-primary focus:outline-none focus:ring-4 focus:ring-primary/15"
       />
       {showPanel && (
-        <ul id={listId} role="listbox" className="absolute z-[1000] mt-1 max-h-72 w-full overflow-auto rounded-md border border-border bg-card shadow-lg">
+        <ul id={listId} role="listbox" className="absolute z-[1000] mt-2 max-h-80 w-full overflow-auto rounded-xl border border-border bg-card p-1.5 shadow-[var(--shadow-raised)]">
           {state === "loading" && items.length === 0 && <li className="px-3 py-3 text-sm text-muted-foreground">Searching…</li>}
           {state === "error" && <li className="px-3 py-3 text-sm text-danger">Search is unavailable right now. Please try again.</li>}
           {state === "done" && items.length === 0 && (
@@ -122,10 +124,13 @@ export function DestinationSearch({
               aria-selected={i === active}
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => choose(p)}
-              className={`cursor-pointer px-3 py-2.5 ${i === active ? "bg-muted" : "hover:bg-muted"}`}
+              className={`flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2.5 ${i === active ? "bg-primary-soft" : "hover:bg-muted"}`}
             >
-              <span className="block text-sm font-medium">{p.name}</span>
-              <span className="block text-xs text-muted-foreground">{p.subtitle}</span>
+              <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground">{p.kind === "facility" ? <SquareParking className="size-4" /> : <MapPin className="size-4" />}</span>
+              <span className="min-w-0">
+                <span className="block truncate text-sm font-semibold">{p.name}</span>
+                <span className="block truncate text-xs text-muted-foreground">{p.subtitle}</span>
+              </span>
             </li>
           ))}
         </ul>

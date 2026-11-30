@@ -1,7 +1,8 @@
+import { Building2 } from "lucide-react";
 import Link from "next/link";
 import { requirePageRole } from "@/modules/auth/current-user";
 import { approvalBlockers, listFacilities } from "@/modules/facilities/service";
-import { StatusBadge } from "@/components/ui/misc";
+import { EmptyState, PageHeader, StatusBadge } from "@/components/ui/misc";
 import { ReviewActions } from "@/components/admin/review-actions";
 
 const FILTERS = [["PENDING_APPROVAL", "Pending"], ["APPROVED", "Approved"], ["REJECTED", "Rejected"], ["SUSPENDED", "Suspended"]] as const;
@@ -15,17 +16,17 @@ export default async function AdminFacilities({ searchParams }: { searchParams: 
 
   return (
     <div className="space-y-4">
-      <h1 className="text-2xl font-semibold">Facilities</h1>
+      <PageHeader title="Facilities" description="Review new car parks and manage existing ones." />
       <nav aria-label="Filter by status" className="flex flex-wrap gap-2">
         {FILTERS.map(([s, l]) => (
           <Link key={s} href={`/admin/facilities?status=${s}`} aria-current={s === status ? "page" : undefined}
-            className={`min-h-11 rounded-md border px-3 py-2.5 text-sm ${s === status ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card"}`}>{l}</Link>
+            className={`inline-flex min-h-10 items-center rounded-full px-4 text-sm font-semibold transition ${s === status ? "bg-primary text-primary-foreground shadow-sm" : "bg-card text-foreground ring-1 ring-border hover:ring-primary/40"}`}>{l}</Link>
         ))}
       </nav>
-      {rows.length === 0 && <p className="text-muted-foreground">No facilities in this state.</p>}
+      {rows.length === 0 && <EmptyState icon={<Building2 />} title="Nothing here">No facilities in this state.</EmptyState>}
       <ul className="space-y-3">
         {rows.map((f) => (
-          <li key={f.id} className="rounded-lg border border-border bg-card p-4">
+          <li key={f.id} className="rounded-2xl border border-border/80 bg-card p-5 shadow-[var(--shadow-card)]">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <p className="font-medium">{f.name}</p>

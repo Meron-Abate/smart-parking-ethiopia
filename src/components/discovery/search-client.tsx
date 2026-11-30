@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
+import { buttonVariants } from "@/components/ui/button";
+import { Footprints, MapPinOff, ParkingSquare, Wallet } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { DestinationSearch, type PlaceOption } from "./destination-search";
@@ -15,7 +17,7 @@ import type { DiscoverResult, DiscoveredFacility } from "@/modules/discovery/ser
 
 const MapView = dynamic(() => import("./map-view"), {
   ssr: false,
-  loading: () => <div className="grid h-full min-h-80 place-items-center rounded-lg border border-border bg-muted text-sm text-muted-foreground">Loading map…</div>,
+  loading: () => <div className="grid h-full min-h-80 place-items-center rounded-2xl border border-border bg-muted text-sm text-muted-foreground">Loading map…</div>,
 });
 
 const RADII = [500, 1000, 2000, 5000];
@@ -109,9 +111,10 @@ export function SearchClient({ defaultArrivalIso, role }: { defaultArrivalIso: s
 
   return (
     <div className="mx-auto max-w-7xl px-4 pb-10">
-      <section aria-label="Search" className="space-y-3 py-4">
+      <section aria-label="Search" className="mt-6 space-y-4 rounded-3xl border border-border/80 bg-card p-5 shadow-[var(--shadow-card)]">
         <div>
-          <label htmlFor="destination" className="text-sm font-medium">Destination</label>
+          <label htmlFor="destination" className="text-sm font-semibold">Where are you going?</label>
+          <div className="mt-1.5" />
           <DestinationSearch initialValue={name ?? ""} onSelect={onDestination} id="destination" autoFocus={!dest} />
         </div>
         <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
@@ -139,8 +142,8 @@ export function SearchClient({ defaultArrivalIso, role }: { defaultArrivalIso: s
           </div>
         </div>
 
-        <details className="rounded-md border border-border bg-card px-3 py-2">
-          <summary className="min-h-9 cursor-pointer text-sm font-medium">Filters and sorting</summary>
+        <details className="rounded-xl bg-muted/60 px-4 py-2">
+          <summary className="flex min-h-9 cursor-pointer items-center text-sm font-semibold">Filters and sorting</summary>
           <div className="grid gap-3 py-3 sm:grid-cols-2 lg:grid-cols-4">
             <div className="space-y-1.5">
               <label htmlFor="sort" className="text-sm font-medium">Sort by</label>
@@ -171,12 +174,13 @@ export function SearchClient({ defaultArrivalIso, role }: { defaultArrivalIso: s
       </section>
 
       {!dest ? (
-        <div className="rounded-lg border border-dashed border-border p-8 text-center text-muted-foreground">
+        <div className="mt-6 flex flex-col items-center rounded-2xl border border-dashed border-border bg-card/60 p-10 text-center text-muted-foreground">
+          <span className="mb-3 grid size-12 place-items-center rounded-2xl bg-primary-soft text-primary"><ParkingSquare aria-hidden className="size-6" /></span>
           Choose a destination above to see parking around it.
         </div>
       ) : (
         <>
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2" aria-live="polite">
+          <div className="mb-3 mt-6 flex flex-wrap items-center justify-between gap-2" aria-live="polite">
             <p className="text-sm text-muted-foreground">
               {error ? "" : isPending ? "Searching…" : data ? (
                 <>
@@ -194,7 +198,7 @@ export function SearchClient({ defaultArrivalIso, role }: { defaultArrivalIso: s
           </div>
 
           {error && (
-            <div role="alert" className="rounded-lg border border-red-300 bg-red-50 p-4 text-sm text-red-900">
+            <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-900">
               {(error as Error).message}
             </div>
           )}
@@ -202,7 +206,7 @@ export function SearchClient({ defaultArrivalIso, role }: { defaultArrivalIso: s
           <div className="grid gap-4 lg:grid-cols-[26rem_1fr]">
             <ul className={`space-y-3 lg:max-h-[calc(100vh-14rem)] lg:overflow-y-auto lg:pr-1 ${view === "map" ? "hidden lg:block" : ""}`} aria-label="Parking facilities">
               {data?.facilities.length === 0 && (
-                <li className="rounded-lg border border-dashed border-border p-6 text-sm text-muted-foreground">
+                <li className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-border bg-card/60 p-8 text-center text-sm text-muted-foreground"><MapPinOff aria-hidden className="size-6 text-muted-foreground" />
                   No parking is available around this destination for your time and vehicle.
                   Try a wider distance, a different time, or turn on &ldquo;Also show full or closed facilities&rdquo;.
                 </li>
@@ -227,19 +231,19 @@ export function SearchClient({ defaultArrivalIso, role }: { defaultArrivalIso: s
 function FacilityCard({ f, role, reserveHref, selected, onSelect, register }: { f: DiscoveredFacility; role: string | null; reserveHref: string; selected: boolean; onSelect: () => void; register: (el: HTMLElement | null) => void }) {
   const s = STATUS_TEXT[f.status]!;
   return (
-    <li ref={register} className={`rounded-lg border bg-card p-4 ${selected ? "border-primary ring-2 ring-primary" : "border-border"} ${f.bookable ? "" : "opacity-80"}`}>
+    <li ref={register} className={`rounded-2xl border bg-card p-5 shadow-[var(--shadow-card)] transition ${selected ? "border-primary ring-4 ring-primary/15" : "border-border/80 hover:border-primary/30"} ${f.bookable ? "" : "opacity-75"}`}>
       <button type="button" onClick={onSelect} className="block w-full text-left" aria-pressed={selected}>
         <div className="flex items-start justify-between gap-3">
           <div>
-            <h3 className="font-semibold">{f.name}</h3>
+            <h3 className="text-base font-bold">{f.name}</h3>
             <p className="text-sm text-muted-foreground">{f.neighborhood ? `${f.neighborhood} · ` : ""}{f.address}</p>
           </div>
-          <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium ${s.cls}`}>{s.text}</span>
+          <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold ${s.cls}`}>{s.text}</span>
         </div>
-        <dl className="mt-3 grid grid-cols-3 gap-2 text-sm">
-          <div><dt className="text-xs text-muted-foreground">From destination</dt><dd className="font-medium">{dist(f.distanceMeters)}</dd><dd className="text-xs text-muted-foreground">~{f.walk.minutes} min walk (est.)</dd></div>
-          <div><dt className="text-xs text-muted-foreground">Est. total</dt><dd className="font-medium">{f.estimatedFeeCents != null ? formatETB(f.estimatedFeeCents) : "—"}</dd>{f.firstUnitCents != null && <dd className="text-xs text-muted-foreground">from {formatETB(f.firstUnitCents)}/{f.unit === "DAILY" ? "day" : "h"}</dd>}</div>
-          <div><dt className="text-xs text-muted-foreground">Free for your stay</dt><dd className="font-medium">{f.availableUnits ?? "—"}</dd><dd className="text-xs text-muted-foreground">of {f.totalCapacity}</dd></div>
+        <dl className="mt-4 grid grid-cols-3 gap-2 rounded-xl bg-muted/60 p-3 text-sm">
+          <div><dt className="flex items-center gap-1 text-xs text-muted-foreground"><Footprints aria-hidden className="size-3.5" /> Walk</dt><dd className="font-bold">{dist(f.distanceMeters)}</dd><dd className="text-xs text-muted-foreground">~{f.walk.minutes} min walk (est.)</dd></div>
+          <div><dt className="flex items-center gap-1 text-xs text-muted-foreground"><Wallet aria-hidden className="size-3.5" /> Est. total</dt><dd className="font-bold">{f.estimatedFeeCents != null ? formatETB(f.estimatedFeeCents) : "—"}</dd>{f.firstUnitCents != null && <dd className="text-xs text-muted-foreground">from {formatETB(f.firstUnitCents)}/{f.unit === "DAILY" ? "day" : "h"}</dd>}</div>
+          <div><dt className="flex items-center gap-1 text-xs text-muted-foreground"><ParkingSquare aria-hidden className="size-3.5" /> Free</dt><dd className="font-bold">{f.availableUnits ?? "—"}</dd><dd className="text-xs text-muted-foreground">of {f.totalCapacity}</dd></div>
         </dl>
         {f.reason && <p className="mt-2 text-sm text-muted-foreground">{f.reason}</p>}
         <p className="mt-2 text-xs text-muted-foreground">
@@ -252,9 +256,9 @@ function FacilityCard({ f, role, reserveHref, selected, onSelect, register }: { 
         {!f.bookable ? (
           <Button type="button" disabled className="w-full">Not available for your time</Button>
         ) : role === "DRIVER" ? (
-          <Link href={reserveHref} className="inline-flex min-h-11 w-full items-center justify-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:opacity-90">Reserve</Link>
+          <Link href={reserveHref} className={buttonVariants({ className: "w-full" })}>Reserve</Link>
         ) : role === null ? (
-          <Link href={"/login?next=" + encodeURIComponent(reserveHref)} className="inline-flex min-h-11 w-full items-center justify-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:opacity-90">Sign in to reserve</Link>
+          <Link href={"/login?next=" + encodeURIComponent(reserveHref)} className={buttonVariants({ className: "w-full" })}>Sign in to reserve</Link>
         ) : (
           <Button type="button" disabled className="w-full" title="Only driver accounts can reserve">Reserve (driver accounts only)</Button>
         )}

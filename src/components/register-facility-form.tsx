@@ -36,7 +36,7 @@ export function RegisterFacilityForm() {
 
   return (
     <form onSubmit={onSubmit} className="space-y-4" noValidate>
-      <h1 className="text-2xl font-semibold">List your parking</h1>
+      <h1 className="text-2xl font-bold tracking-tight">List your parking</h1>
       <p className="text-sm text-muted-foreground">
         Create an operator account. Each parking facility you add is reviewed before drivers can see it.
       </p>

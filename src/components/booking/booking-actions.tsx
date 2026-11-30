@@ -89,18 +89,21 @@ export function BookingActions(p: BookingActionsProps) {
   return (
     <div className="space-y-4">
       {p.status === "PENDING_PAYMENT" && (
-        <section className="rounded-lg border border-amber-300 bg-amber-50 p-4" aria-live="polite">
-          <p className="font-medium">Your space is held{holdLeft != null ? ` for ${mmss(holdLeft)}` : ""}.</p>
+        <section className="rounded-2xl border border-amber-200 bg-gradient-to-br from-amber-50 to-white p-5 shadow-[var(--shadow-card)]" aria-live="polite">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-lg font-bold text-amber-950">Your space is held</p>
+            {holdLeft != null && <span className="rounded-full bg-amber-500 px-3 py-1 font-mono text-sm font-bold tabular-nums text-white" aria-label={`${mmss(holdLeft)} left`}>{mmss(holdLeft)}</span>}
+          </div>
           <p className="mt-1 text-sm">Pay the {formatETB(p.depositCents)} deposit to confirm it. If time runs out, the space is released.</p>
           <div className="mt-3 flex flex-wrap gap-2">
-            <Button type="button" disabled={busy} onClick={() => pay("DEPOSIT")}>Pay {formatETB(p.depositCents)} deposit</Button>
+            <Button type="button" size="lg" disabled={busy} onClick={() => pay("DEPOSIT")}>Pay {formatETB(p.depositCents)} deposit</Button>
           </div>
           {p.mockPayments && <p className="mt-2 text-xs text-muted-foreground">Test mode: the next page is a stand-in for the payment provider. No real money moves.</p>}
         </section>
       )}
 
       {p.pendingExtension && (
-        <section className="rounded-lg border border-amber-300 bg-amber-50 p-4" aria-live="polite">
+        <section className="rounded-2xl border border-amber-200 bg-gradient-to-br from-amber-50 to-white p-5 shadow-[var(--shadow-card)]" aria-live="polite">
           <p className="font-medium">Extension waiting for payment{extLeft != null ? ` (${mmss(extLeft)} left)` : ""}.</p>
           <p className="mt-1 text-sm">Extra {formatETB(p.pendingExtension.additionalFeeCents)}. If it is not paid in time your original end time is restored.</p>
           <Button type="button" className="mt-3" disabled={busy} onClick={() => pay("EXTENSION")}>Pay {formatETB(p.pendingExtension.additionalFeeCents)} for the extension</Button>
@@ -108,8 +111,9 @@ export function BookingActions(p: BookingActionsProps) {
       )}
 
       {canExtend && (
-        <section className="rounded-lg border border-border bg-card p-4">
+        <section className="rounded-2xl border border-border/80 bg-card p-5 shadow-[var(--shadow-card)]">
           <h2 className="font-semibold">Need more time?</h2>
+          <p className="text-sm text-muted-foreground">Extra time is held for you while you pay for it.</p>
           <div className="mt-2 flex flex-wrap items-end gap-2">
             <div className="space-y-1.5">
               <label htmlFor="extra" className="text-sm font-medium">Extend by</label>
@@ -123,8 +127,9 @@ export function BookingActions(p: BookingActionsProps) {
       )}
 
       {live && (
-        <section className="rounded-lg border border-border bg-card p-4">
+        <section className="rounded-2xl border border-border/80 bg-card p-5 shadow-[var(--shadow-card)]">
           <h2 className="font-semibold">Cancel reservation</h2>
+          <p className="text-sm text-muted-foreground">Changed plans? Refunds follow the cancellation policy below.</p>
           {!confirmCancel ? (
             <Button type="button" variant="outline" className="mt-2" onClick={() => setConfirmCancel(true)}>Cancel this reservation</Button>
           ) : (
@@ -135,7 +140,7 @@ export function BookingActions(p: BookingActionsProps) {
                   : "Nothing has been paid, so nothing is charged."}
               </p>
               <div className="flex gap-2">
-                <Button type="button" disabled={busy} onClick={() => run(`${base}/cancel`, undefined, "Reservation cancelled.")}>Yes, cancel</Button>
+                <Button type="button" variant="danger" disabled={busy} onClick={() => run(`${base}/cancel`, undefined, "Reservation cancelled.")}>Yes, cancel</Button>
                 <Button type="button" variant="ghost" onClick={() => setConfirmCancel(false)}>Keep it</Button>
               </div>
             </div>

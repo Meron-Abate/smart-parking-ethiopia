@@ -1,9 +1,10 @@
 import { RegisterFacilityForm } from "@/components/register-facility-form";
+import { AuthSplit } from "@/components/auth-split";
 
 export default function RegisterFacilityPage() {
   return (
-    <main className="mx-auto max-w-sm p-6 pt-12">
+    <AuthSplit title="Fill your spaces before drivers arrive." points={["List your car park with your own prices and opening hours", "Drivers pay a deposit when they book; no double-booking", "Your attendants check cars in and out from a phone"]}>
       <RegisterFacilityForm />
-    </main>
+    </AuthSplit>
   );
 }

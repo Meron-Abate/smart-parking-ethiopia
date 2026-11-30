@@ -1,10 +1,11 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requirePageRole } from "@/modules/auth/current-user";
 import { approvalBlockers, getFacility } from "@/modules/facilities/service";
 import { depositLimits } from "@/modules/settings/service";
 import { AppError } from "@/platform/errors";
-import { Section, StatusBadge } from "@/components/ui/misc";
+import { PageHeader, Section, StatusBadge } from "@/components/ui/misc";
+import { StaffSection } from "@/components/facility/staff-section";
+import { listStaff } from "@/modules/staff/service";
 import { FacilityForm, type FacilityFormValues } from "@/components/facility/facility-form";
 import { InventorySection } from "@/components/facility/inventory-section";
 import { PricingSection } from "@/components/facility/pricing-section";
@@ -21,7 +22,7 @@ export default async function FacilityDetail({ params }: { params: Promise<{ id:
     if (e instanceof AppError && (e.code === "NOT_FOUND" || e.code === "FORBIDDEN")) notFound(); // do not reveal other tenants' ids
     throw e;
   }
-  const [blockers, limits] = await Promise.all([approvalBlockers(id), depositLimits()]);
+  const [blockers, limits, staff] = await Promise.all([approvalBlockers(id), depositLimits(), listStaff(user, id)]);
 
   const initial: FacilityFormValues = {
     id: f.id, name: f.name, description: f.description ?? "", type: f.type, address: f.address, subCity: f.subCity ?? "",
@@ -35,14 +36,7 @@ export default async function FacilityDetail({ params }: { params: Promise<{ id:
 
   return (
     <div className="max-w-4xl space-y-6">
-      <div>
-        <Link href="/facility" className="text-sm underline">&larr; My facilities</Link>
-        <div className="mt-2 flex flex-wrap items-center gap-3">
-          <h1 className="text-2xl font-semibold">{f.name}</h1>
-          <StatusBadge status={f.status} />
-        </div>
-        <p className="text-sm text-muted-foreground">{f.organization.name}</p>
-      </div>
+      <PageHeader back={{ href: "/facility", label: "My facilities" }} title={f.name} badge={<StatusBadge status={f.status} />} description={`${f.organization.name} · ${f.address}`} />
 
       <Section title="Review status">
         {f.status === "PENDING_APPROVAL" && (
@@ -56,7 +50,7 @@ export default async function FacilityDetail({ params }: { params: Promise<{ id:
             )}
           </>
         )}
-        {f.status === "APPROVED" && <p>Approved. Drivers can now find this facility when they search for a destination within 5 km of it. Reservations open in Phase 4.</p>}
+        {f.status === "APPROVED" && <p>Approved. Drivers can find and book this facility when they search for a destination within 5 km of it.</p>}
         {f.status === "REJECTED" && <p>Rejected: {f.rejectionReason}. Edit the details below and save to resubmit for review.</p>}
         {f.status === "SUSPENDED" && <p>Suspended by the platform{f.rejectionReason ? `: ${f.rejectionReason}` : ""}. Contact support to reinstate.</p>}
       </Section>
@@ -68,6 +62,7 @@ export default async function FacilityDetail({ params }: { params: Promise<{ id:
           <PricingSection facilityId={f.id} rules={f.pricingRules} />
           <HoursSection facilityId={f.id} is24Hours={f.is24Hours} hours={f.hours} />
           <PoliciesSection facilityId={f.id} limits={limits} reservation={reservation} cancellation={cancellation} />
+          <StaffSection facilityId={f.id} initial={staff} />
         </>
       ) : (
         <p className="text-muted-foreground">Editing is disabled while the facility is suspended.</p>

@@ -1,31 +1,36 @@
 import Link from "next/link";
 import { requirePageRole } from "@/modules/auth/current-user";
 import { listFacilities } from "@/modules/facilities/service";
-import { StatusBadge } from "@/components/ui/misc";
+import { Building2, ChevronRight, Plus } from "lucide-react";
+import { EmptyState, PageHeader, StatusBadge } from "@/components/ui/misc";
+import { buttonVariants } from "@/components/ui/button";
 
 export default async function FacilityHome() {
   const user = await requirePageRole("FACILITY_ADMIN", "SUPER_ADMIN");
   const { rows } = await listFacilities(user, { page: 1, limit: 50 });
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold">My facilities</h1>
-        <Link href="/facility/new" className="inline-flex min-h-11 items-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground">
-          Add facility
-        </Link>
-      </div>
+      <PageHeader
+        title="My facilities"
+        description="Your car parks, their review status and everything drivers see."
+        actions={<Link href="/facility/new" className={buttonVariants()}><Plus aria-hidden /> Add facility</Link>}
+      />
       {rows.length === 0 ? (
-        <p className="text-muted-foreground">You have not registered a facility yet.</p>
+        <EmptyState icon={<Building2 />} title="No facilities yet" action={<Link href="/facility/new" className={buttonVariants()}><Plus aria-hidden /> Add your first facility</Link>}>
+          Register a car park, add its spaces, prices and hours, and send it for review.
+        </EmptyState>
       ) : (
-        <ul className="divide-y divide-border rounded-lg border border-border bg-card">
+        <ul className="grid gap-4 md:grid-cols-2">
           {rows.map((f) => (
             <li key={f.id}>
-              <Link href={`/facility/${f.id}`} className="flex items-center justify-between gap-3 p-4 hover:bg-muted">
-                <span>
-                  <span className="block font-medium">{f.name}</span>
-                  <span className="block text-sm text-muted-foreground">{f.address} · {f.totalCapacity} spaces</span>
+              <Link href={`/facility/${f.id}`} className="group flex h-full items-start gap-4 rounded-2xl border border-border/80 bg-card p-5 shadow-[var(--shadow-card)] transition hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-[var(--shadow-raised)]">
+                <span className="grid size-12 shrink-0 place-items-center rounded-xl bg-primary-soft text-primary"><Building2 aria-hidden className="size-6" /></span>
+                <span className="min-w-0 flex-1">
+                  <span className="flex flex-wrap items-center gap-2"><span className="font-semibold">{f.name}</span><StatusBadge status={f.status} /></span>
+                  <span className="mt-1 block text-sm text-muted-foreground">{f.address}</span>
+                  <span className="mt-3 inline-flex rounded-full bg-muted px-2.5 py-0.5 text-xs font-semibold">{f.totalCapacity} spaces</span>
                 </span>
-                <StatusBadge status={f.status} />
+                <ChevronRight aria-hidden className="size-5 shrink-0 text-muted-foreground transition group-hover:translate-x-0.5 group-hover:text-primary" />
               </Link>
             </li>
           ))}

@@ -1,25 +1,63 @@
 @import "tailwindcss";
 
+/*
+ * Design tokens. Brand: deep Addis green with a warm amber accent.
+ * Every colour pair used for text meets WCAG AA contrast on its background.
+ */
 @theme {
-  --color-background: #fafaf9;
-  --color-foreground: #1c1917;
-  --color-muted: #f5f5f4;
-  --color-muted-foreground: #57534e;
-  --color-border: #d6d3d1;
-  --color-primary: #0f6b4f;
-  --color-primary-foreground: #ffffff;
-  --color-danger: #b42318;
+  --color-background: #f4f6f4;
+  --color-foreground: #0f1c16;
+  --color-muted: #eef2ef;
+  --color-muted-foreground: #56645c;
+  --color-border: #dfe5e1;
   --color-card: #ffffff;
-  --font-sans: ui-sans-serif, system-ui, "Segoe UI", Roboto, "Noto Sans Ethiopic", sans-serif;
+
+  --color-primary: #0a7a56;
+  --color-primary-hover: #086347;
+  --color-primary-soft: #e3f4ec;
+  --color-primary-foreground: #ffffff;
+
+  --color-brand-950: #03211a;
+  --color-brand-900: #053226;
+  --color-brand-800: #074534;
+  --color-brand-200: #b9e6d2;
+
+  --color-accent: #f5b301;
+  --color-accent-foreground: #2b1d00;
+
+  --color-danger: #b42318;
+  --color-danger-soft: #fdecea;
+
+  --font-sans: "Inter", ui-sans-serif, system-ui, "Segoe UI", Roboto, "Noto Sans Ethiopic", sans-serif;
+  --font-mono: ui-monospace, "Cascadia Code", "SF Mono", Menlo, Consolas, monospace;
+
+  --shadow-card: 0 1px 2px rgb(15 28 22 / 0.04), 0 1px 3px rgb(15 28 22 / 0.06);
+  --shadow-raised: 0 10px 30px -12px rgb(3 33 26 / 0.25), 0 4px 10px -6px rgb(3 33 26 / 0.12);
 }
 
 body {
   background: var(--color-background);
   color: var(--color-foreground);
   font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  font-feature-settings: "cv11", "ss01";
 }
 
 :focus-visible {
   outline: 2px solid var(--color-primary);
   outline-offset: 2px;
+}
+
+/* Subtle dotted texture for dark brand surfaces */
+.bg-brand-pattern {
+  background-color: var(--color-brand-900);
+  background-image:
+    radial-gradient(circle at 20% 0%, rgb(10 122 86 / 0.55), transparent 55%),
+    radial-gradient(circle at 100% 100%, rgb(245 179 1 / 0.16), transparent 45%),
+    radial-gradient(rgb(255 255 255 / 0.07) 1px, transparent 1px);
+  background-size: auto, auto, 22px 22px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
 }

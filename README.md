@@ -15,7 +15,8 @@ Architecture, ER diagram, lifecycle and payment diagrams, assumptions: [docs/ARC
 | 4 Reservations (holds, no-double-booking, cancel, extend, expiry/no-show sweep, vehicles) | **done** |
 | 5 Payments (provider abstraction, mock provider, webhooks, reconciliation, refunds, ledger) | **done** (mock provider only; no real provider integrated yet, see Phase 5 notes) |
 | 6 Gate: entry codes, check-in, parking sessions, check-out with final fee | **done** (see Phase 6 notes) |
-| 7–9 | not started |
+| 7 Staff management, API documentation, redesigned UI | **done** (see Phase 7 notes) |
+| 8–9 | not started |
 
 Driver pages for active parking, payments and notifications are placeholders until their phase. Unbuilt sidebar items are deliberately not links.
 
@@ -58,7 +59,7 @@ Seed facilities use approximate coordinates and are marked "(demo)".
   Editing a rejected facility resubmits it. Operators cannot change status or inventory model.
 * Individual-space facilities: capacity always equals the number of spaces. Capacity-based facilities: capacity is edited directly.
 * Facility location is entered as coordinates (validated to lie within Ethiopia). Map picking arrives with Phase 3.
-* Not yet in Phase 2: facility image upload (needs a storage decision), staff/attendant management (Phase 7), CSV import of spaces.
+* Not yet in Phase 2: facility image upload (needs a storage decision), CSV import of spaces. (Staff management arrived in Phase 7.)
 * Payments use the **mock** provider only; no real provider is integrated.
 
 ## Known Phase 1 limitations
@@ -68,7 +69,6 @@ Seed facilities use approximate coordinates and are marked "(demo)".
 * shadcn/ui components are hand-written in shadcn's style (`src/components/ui`); the shadcn CLI was not run.
 * The `Roles`/`Permissions` tables from the spec are replaced by a role enum + membership tables (see ARCHITECTURE §0.1 C3).
 * Dockerfile is a dev image only; production image is Phase 9.
-* OpenAPI docs: Phase 7.
 
 ## Phase 3 notes: destination discovery
 
@@ -133,3 +133,19 @@ Seed facilities use approximate coordinates and are marked "(demo)".
   * Overstays that run into the next booking of the same numbered space are not detected.
   * Taking the gate balance through the payment provider: it's recorded as collected at the gate (cash).
   * Managing attendants from the facility pages (Phase 7).
+
+## Phase 7 notes: staff, API docs, design
+
+* **Staff** (facility page → Staff, or `/api/facilities/:id/staff`): a facility admin adds an attendant by email or Ethiopian mobile number.
+  * With no account yet, an ATTENDANT account is created and a **temporary password is shown once** for the admin to hand over (no email/SMS until Phase 8). Only its bcrypt hash is stored.
+  * An existing attendant is linked without touching their password, so one person can work at several car parks.
+  * Driver and admin accounts are refused: one account has one role, and silently turning a driver into staff would change what they can do everywhere. Use a work email or number.
+  * "Switch off" deactivates the staff row; the gate refuses them on their next request. Adding them again switches them back on. Rows are never deleted, so the audit trail of who checked whom in stays intact.
+  * Attendants can't manage staff. Admins of another organization get 403. Every add / switch-off / switch-on is audited.
+* **API documentation:** `/docs` (readable) and `/api/openapi.json` (OpenAPI 3.1 for Postman, Insomnia and similar tools). Both are generated from the same Zod schemas the routes validate with (Zod 4's built-in JSON Schema export, no extra library). `tests/unit/openapi.test.ts` fails if a route file exists without a docs entry, or the other way round.
+* **Design:** tokens live in `src/app/globals.css`: deep green brand, amber accent, soft card shadows, and `.bg-brand-pattern` for dark brand surfaces.
+  * Shared pieces in `src/components/ui`: `Button` (primary / accent / outline / ghost / danger / light, sizes sm/md/lg), `PageHeader`, `Section`, `StatCard`, `EmptyState`, `Pill`, `FormMessage`.
+  * The app shell has a dark sidebar with icons, highlights the current page (`SidebarNav`) and has a user block. Planned sections show a "Soon" tag instead of a dead link.
+  * Icons come from `lucide-react`, which was already a dependency. No new packages were added for the redesign.
+* **Admin overview** (`/admin`) shows live numbers: car parks by status, users, today's bookings, cars parked now, and net money collected over the last 30 days.
+* **Fix:** concurrent bookings of the last numbered space could hit a Postgres deadlock (`40P01`), which returned a 500 to the losing driver. The insert now retries briefly, so the loser gets the normal "space was just taken" message.

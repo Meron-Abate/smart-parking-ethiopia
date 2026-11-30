@@ -34,6 +34,29 @@ export const isExclusionViolation = (e: unknown): boolean => {
 
 export const holdMinutes = () => getNumberSetting("hold.minutes", 10);
 
+/** Postgres deadlock (SQLSTATE 40P01), however Prisma surfaces it. */
+export const isDeadlock = (e: unknown): boolean => {
+  const m = String((e as { message?: string })?.message ?? "");
+  const code = (e as { meta?: { code?: string }; code?: string })?.meta?.code ?? (e as { code?: string })?.code;
+  return code === "40P01" || m.includes("40P01") || m.includes("deadlock detected");
+};
+
+/**
+ * Concurrent inserts racing for the same numbered space can make Postgres abort one of them as a deadlock while it
+ * checks the exclusion constraint. The other insert has won by then, so retrying after a short random pause turns the
+ * deadlock into the ordinary "space taken" case (a clean 409) instead of a 500.
+ */
+async function insertRetryingDeadlocks<T>(fn: () => Promise<T>, attempts = 4): Promise<T> {
+  for (let i = 0; ; i++) {
+    try {
+      return await fn();
+    } catch (e) {
+      if (!isDeadlock(e) || i >= attempts - 1) throw e;
+      await new Promise((r) => setTimeout(r, 20 + Math.random() * 60 * (i + 1)));
+    }
+  }
+}
+
 /**
  * Row-locks a reservation for the rest of the transaction. Every read-then-change of a reservation's status must
  * call this before reading: under READ COMMITTED two concurrent requests would otherwise both see the old status
@@ -176,7 +199,7 @@ export async function createReservation(actor: Actor, input: CreateReservationIn
     }
     for (const c of candidates) {
       try {
-        reservation = await insert(db, c.id);
+        reservation = await insertRetryingDeadlocks(() => insert(db, c.id));
         break;
       } catch (e) {
         if (isExclusionViolation(e)) {
