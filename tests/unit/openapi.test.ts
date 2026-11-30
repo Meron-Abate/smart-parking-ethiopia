@@ -17,7 +17,7 @@ describe("API documentation", () => {
       .filter((f) => !f.includes(`${sep}openapi.json${sep}`))
       .flatMap((f) => {
         const path = "/api/" + relative(API, f).split(sep).slice(0, -1).join("/");
-        const methods = [...readFileSync(f, "utf8").matchAll(/export const (GET|POST|PUT|PATCH|DELETE)\b/g)].map((m) => m[1]!.toLowerCase());
+        const methods = [...readFileSync(f, "utf8").matchAll(/export (?:const|(?:async )?function) (GET|POST|PUT|PATCH|DELETE)\b/g)].map((m) => m[1]!.toLowerCase());
         return methods.map((m) => `${m} ${path}`);
       })
       .sort();

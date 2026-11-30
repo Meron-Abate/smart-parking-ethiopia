@@ -18,7 +18,8 @@
     "db:up": "docker compose up -d db",
     "db:seed:landmarks": "tsx prisma/seed-landmarks.ts",
     "db:seed:demo": "tsx prisma/seed-demo-discovery.ts",
-    "job:sweep": "tsx prisma/job-sweep.ts"
+    "job:sweep": "tsx prisma/job-sweep.ts",
+    "postinstall": "prisma generate"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"

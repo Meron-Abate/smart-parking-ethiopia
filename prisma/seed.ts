@@ -11,7 +11,8 @@ config({ quiet: true });
 if (process.env.NODE_ENV === "production") throw new Error("Refusing to seed in production");
 
 const db = new PrismaClient();
-const PASSWORD = "Passw0rd!dev";
+// On any shared or public database set SEED_PASSWORD: the default below is published in the README.
+const PASSWORD = process.env.SEED_PASSWORD || "Passw0rd!dev";
 
 async function user(email: string, role: "DRIVER" | "ATTENDANT" | "FACILITY_ADMIN" | "SUPER_ADMIN", fullName: string) {
   const passwordHash = await bcrypt.hash(PASSWORD, 12);

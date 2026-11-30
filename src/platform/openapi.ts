@@ -17,7 +17,7 @@ import { addStaffSchema, setStaffActiveSchema } from "@/modules/staff/schemas";
 import { vehicleSchema } from "@/modules/vehicles/schemas";
 
 type Method = "get" | "post" | "put" | "patch" | "delete";
-type Who = "public" | "signed-in" | "DRIVER" | "STAFF" | "FACILITY_ADMIN" | "SUPER_ADMIN" | "provider";
+type Who = "public" | "signed-in" | "DRIVER" | "STAFF" | "FACILITY_ADMIN" | "SUPER_ADMIN" | "provider" | "cron";
 
 export interface Endpoint {
   method: Method;
@@ -89,6 +89,9 @@ export const ENDPOINTS: Endpoint[] = [
   { method: "post", path: "/api/facilities/[id]/staff", tag: "Facility management", summary: "Add an attendant (creates the account if needed; the temporary password is returned once)", who: "FACILITY_ADMIN", body: addStaffSchema, status: 201 },
   { method: "patch", path: "/api/facilities/[id]/staff/[staffId]", tag: "Facility management", summary: "Deactivate or reactivate a staff member", who: "FACILITY_ADMIN", body: setStaffActiveSchema },
 
+  // operations
+  { method: "get", path: "/api/cron/sweep", tag: "Operations", summary: "Scheduled housekeeping: expire holds, no-shows, reconcile payments, retry refunds", who: "cron" },
+
   // platform admin
   { method: "get", path: "/api/super-admin/facilities", tag: "Platform admin", summary: "All facilities, filterable by status", who: "SUPER_ADMIN", query: facilityListQuery },
   { method: "post", path: "/api/super-admin/facilities/[id]/[action]", tag: "Platform admin", summary: "Review a facility: action = approve | reject | suspend (reason required for reject/suspend)", who: "SUPER_ADMIN", body: rejectSchema.partial() },
@@ -102,6 +105,7 @@ const WHO_TEXT: Record<Who, string> = {
   FACILITY_ADMIN: "Facility admins of the owning organization, and super admins.",
   SUPER_ADMIN: "Super admins only.",
   provider: "Called by the payment provider; authenticated by its signature, not a session.",
+  cron: "Called by the scheduler with Authorization: Bearer CRON_SECRET.",
 };
 
 const jsonSchema = (s: z.ZodType) => z.toJSONSchema(s, { io: "input", unrepresentable: "any", target: "draft-2020-12" }) as Record<string, unknown>;
@@ -126,8 +130,8 @@ export function buildOpenApi(serverUrl: string) {
     paths[path][e.method] = {
       tags: [e.tag],
       summary: e.summary,
-      description: WHO_TEXT[e.who] + (e.who !== "public" && e.who !== "provider" && e.method !== "get" ? " State-changing requests must come from the app's own origin (CSRF check)." : ""),
-      ...(e.who !== "public" && e.who !== "provider" ? { security: [{ session: [] }] } : {}),
+      description: WHO_TEXT[e.who] + (e.who !== "public" && e.who !== "provider" && e.who !== "cron" && e.method !== "get" ? " State-changing requests must come from the app's own origin (CSRF check)." : ""),
+      ...(e.who !== "public" && e.who !== "provider" && e.who !== "cron" ? { security: [{ session: [] }] } : {}),
       parameters: [...pathParams, ...(e.query ? queryParameters(e.query) : [])],
       ...(e.body ? { requestBody: { required: true, content: { "application/json": { schema: jsonSchema(e.body) } } } } : {}),
       responses: {

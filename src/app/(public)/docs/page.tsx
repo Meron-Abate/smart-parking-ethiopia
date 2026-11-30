@@ -15,7 +15,7 @@ const METHOD: Record<string, string> = {
   delete: "bg-red-50 text-red-800 ring-red-600/20",
 };
 const WHO: Record<string, string> = {
-  public: "Public", "signed-in": "Signed in", DRIVER: "Driver", STAFF: "Gate staff", FACILITY_ADMIN: "Facility admin", SUPER_ADMIN: "Super admin", provider: "Provider signature",
+  public: "Public", "signed-in": "Signed in", DRIVER: "Driver", STAFF: "Gate staff", FACILITY_ADMIN: "Facility admin", SUPER_ADMIN: "Super admin", provider: "Provider signature", cron: "Scheduler secret",
 };
 const anchor = (t: string) => t.toLowerCase().replace(/\s+/g, "-");
 
