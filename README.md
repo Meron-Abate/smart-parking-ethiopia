@@ -14,7 +14,7 @@ Architecture, ER diagram, lifecycle and payment diagrams, assumptions: [docs/ARC
 | 3 Destination discovery (autocomplete, radius search, availability, map) | **done** (see Phase 3 notes) |
 | 4 Reservations (holds, no-double-booking, cancel, extend, expiry/no-show sweep, vehicles) | **done** |
 | 5 Payments (provider abstraction, mock provider, webhooks, reconciliation, refunds, ledger) | **done** (mock provider only; no real provider integrated yet, see Phase 5 notes) |
-| 6 Gate: entry codes, check-in, parking sessions, check-out with final fee | **done** (QR picture pending a library choice, see Phase 6 notes) |
+| 6 Gate: entry codes, check-in, parking sessions, check-out with final fee | **done** (see Phase 6 notes) |
 | 7–9 | not started |
 
 Driver pages for active parking, payments and notifications are placeholders until their phase. Unbuilt sidebar items are deliberately not links.
@@ -113,7 +113,7 @@ Seed facilities use approximate coordinates and are marked "(demo)".
 
 ## Phase 6 notes: the gate
 
-* **Driver:** a confirmed booking shows an "At the gate" card with the booking reference, the plate and a button for the entry QR. Opening it calls `POST /api/reservations/:id/entry-code`, which issues a one-time code and revokes any earlier one. Only the code's SHA-256 hash is stored. After check-in the card becomes "You're parked", and after check-out it becomes a receipt.
+* **Driver:** a confirmed booking shows an "At the gate" card with the booking reference, the plate and a button for the entry QR. Opening it calls `POST /api/reservations/:id/entry-code`, which issues a one-time code and revokes any earlier one. Only the code's SHA-256 hash is stored. The QR is drawn as an SVG by `src/components/booking/qr-image.tsx` (`qrcode-generator`, MIT, no dependencies; error correction M). After check-in the card becomes "You're parked", and after check-out it becomes a receipt.
 * **Attendant** (`/attendant`, also open to facility admins and super admins): one gate screen per car park.
   * Check a car in: scan the QR or type the booking reference, see the booking, type the plate read off the car, then confirm.
   * Parked now: each parked car has a Check out button. It shows the bill first, then completes the check-out with a receipt.
@@ -130,7 +130,6 @@ Seed facilities use approximate coordinates and are marked "(demo)".
 * **Audit:** every scan, including failures (INVALID / EXPIRED / USED / WRONG_FACILITY / BAD_STATUS / TOO_EARLY / TOO_LATE / PLATE_MISMATCH), is a `QRScanEvent`. Check-in and check-out are also in the audit log.
 * API (staff roles + facility scope): `GET /api/attendant/facilities`, `GET /api/attendant/overview?facilityId`, `GET /api/attendant/lookup?facilityId&q` (plate or reference, around today), `POST /api/attendant/arrivals/preview`, `POST /api/attendant/check-in`, `POST /api/attendant/check-out/preview`, `POST /api/attendant/check-out`.
 * **Not done yet:**
-  * The QR *picture*: `src/components/booking/qr-image.tsx` shows the code as text until a QR encoder library is chosen.
   * Overstays that run into the next booking of the same numbered space are not detected.
   * Taking the gate balance through the payment provider: it's recorded as collected at the gate (cash).
   * Managing attendants from the facility pages (Phase 7).
